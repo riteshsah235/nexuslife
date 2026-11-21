@@ -17,6 +17,7 @@ import { demoEvents, demoBusy } from './demoData.js';
 import * as oauth from './google/oauth.js';
 import * as gmail from './google/gmail.js';
 import * as calendar from './google/calendar.js';
+import { authenticateFirebase } from './firebaseAuth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -69,14 +70,15 @@ async function getSession(req) {
   if (!id || !sig || !safeEqual(hmacSign(config.sessionSecret, id), sig)) return null;
   const session = await store.get('sessions', id);
   const age = session ? Date.now() - Date.parse(session.createdAt) : NaN;
+  if (session?.expiresAt && Date.parse(session.expiresAt) <= Date.now()) return null;
   if (!session || !Number.isFinite(age) || age < 0 || age > 604800000) return null;
   if (config.mode() === 'live' && session.userId === DEMO_USER) return null;
   return session;
 }
 
-async function setSession(res, userId) {
+async function setSession(res, userId, lifetime = 604800000) {
   const id = randomId('sess_').replaceAll('-', '');
-  await store.insert('sessions', { id, userId, createdAt: new Date().toISOString() });
+  await store.insert('sessions', { id, userId, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + lifetime).toISOString() });
   const secure = config.nodeEnv === 'production' ? '; Secure' : '';
   res.setHeader('set-cookie', `nl_session=${id}.${hmacSign(config.sessionSecret, id)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${secure}`);
 }
@@ -188,10 +190,11 @@ route('GET', '/api/status', async (req, res) => {
     mode: config.mode(),
     signedIn: Boolean(userId),
     user: user ? { email: user.email, name: user.name } : null,
-    gmailConnectionAllowed: Boolean(user && user.email.toLowerCase() === config.allowedGoogleEmail),
+    gmailConnectionAllowed: Boolean(user && user.id.startsWith('user-') && user.email.toLowerCase() === config.allowedGoogleEmail),
     releaseStage: 'private-testing',
     demo: config.mode() === 'demo',
     googleConfigured: config.googleConfigured,
+    emailAuth: config.emailAuthEnabled ? { enabled: true, apiKey: config.firebaseApiKey } : { enabled: false },
     connection: conn ? { provider: conn.provider, email: conn.email, scopes: conn.scopes } : null,
     sendEnabled: config.sendEnabled,
     draftsEnabled: config.enableDrafts,
@@ -217,7 +220,7 @@ async function beginGoogle(req, res, purpose) {
   if (purpose === 'connect') {
     if (!session) return json(res, 401, { error: 'Sign in before connecting Gmail' });
     const user = await store.get('users', session.userId);
-    if (!user || user.email.toLowerCase() !== config.allowedGoogleEmail) return authRedirect(res, { auth_error: 'gmail_testing_only' });
+    if (!user || !user.id.startsWith('user-') || user.email.toLowerCase() !== config.allowedGoogleEmail) return authRedirect(res, { auth_error: 'gmail_testing_only' });
   }
   const { verifier, challenge } = oauth.newPkce();
   const state = crypto.randomBytes(24).toString('base64url');
@@ -296,6 +299,29 @@ route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
     // Never expose provider internals, tokens or database errors in the browser.
     authRedirect(res, { auth_error: 'failed' });
   }
+});
+
+// Firebase owns credentials and verification mail. Passwords never reach this server.
+// Identities are namespaced by provider and never merged on email alone.
+route('POST', '/api/auth/email/session', async (req, res) => {
+  if (!config.emailAuthEnabled) return json(res, 503, { error: 'Email login is not configured' });
+  const body = await readBody(req).catch(() => ({}));
+  let claims;
+  try { claims = await authenticateFirebase(body.idToken, config); }
+  catch { return json(res, 401, { error: 'Sign in again with a verified email address. Unverified accounts cannot open a workspace.' }); }
+  const userId = 'firebase-' + claims.sub;
+  const current = await getSession(req);
+  await store.mutate(async tx => {
+    const existing = await tx.get('users', userId);
+    const dek = existing ? box.unwrapDek(existing.wrappedDek) : box.generateDek();
+    await tx.upsertBy('users', { id: userId }, { id: userId, email: claims.email, name: claims.name || '', emailVerified: true, authProvider: 'firebase-password', wrappedDek: box.wrapDek(dek), trustMode: existing?.trustMode || 'A', createdAt: existing?.createdAt || new Date().toISOString(), lastLoginAt: new Date().toISOString() });
+    const { defaultDelegations } = await import('./policy.js');
+    await tx.insertOnce('delegations', { userId }, { id: randomId('del-'), userId, levels: defaultDelegations() });
+    await new AuditLog(tx)._append(userId, 'account.signed_in', { provider: 'email-password' });
+  });
+  if (current) await store.remove('sessions', s => s.id === current.id);
+  await setSession(res, userId, 3600000);
+  json(res, 200, { ok: true });
 });
 
 route('POST', '/api/demo/start', async (req, res) => {
@@ -488,7 +514,7 @@ function serveStatic(req, res, pathname) {
   res.writeHead(200, {
     'content-type': MIME[path.extname(full)] || 'application/octet-stream',
     'cache-control': 'no-cache',
-    'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
     'x-frame-options': 'DENY', 'permissions-policy': 'camera=(), microphone=(), geolocation=()'
   });
@@ -510,7 +536,7 @@ function limited(req, category, maximum, windowMs = 60000) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, config.baseUrl);
   const pathname = url.pathname;
-  if ((pathname.endsWith('/start') && limited(req, 'auth', 20)) || (pathname.startsWith('/api/') && limited(req, 'api', 240))) {
+  if (((pathname.endsWith('/start') || pathname === '/api/auth/email/session') && limited(req, 'auth', 20)) || (pathname.startsWith('/api/') && limited(req, 'api', 240))) {
     res.setHeader('retry-after', '60'); return json(res, 429, { error: 'Too many requests. Wait a minute and retry.' });
   }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !validWriteRequest(req, config.baseUrl)) {

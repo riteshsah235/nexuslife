@@ -54,9 +54,58 @@ async function loadTab() {
 }
 
 function showSignedOut() {
-  $('#approval-list').innerHTML = `<div class="empty">${state.status?.googleConfigured
-    ? '<p>Your account. Your private workspace.</p><p class="hint">Sign in with your Google account to create or open your workspace. Login requests your verified name and email only, not your inbox. This deployment is in private Google testing. Gmail access is a separate optional connection.</p><a class="primary" style="display:inline-flex;background:var(--green,#7dff8b);color:#172019;padding:14px 20px;border-radius:10px;text-decoration:none;margin-top:8px" href="/api/auth/google/start">Sign in with Google</a>'
-    : 'Not signed in.'}</div>`;
+  $('#approval-list').innerHTML = `<div class="auth-card"><div class="eyebrow">YOUR PRIVATE WORKSPACE</div><h3>Welcome to NexusLife.</h3><p class="hint">Choose how to sign in. Inbox access is separate and optional. Google and email logins have separate workspaces, even for the same address.</p>${state.status?.googleConfigured ? '<a class="login-link" href="/api/auth/google/start">Continue with Google</a><p class="hint">Google sign-in is in private testing.</p>' : ''}${state.status?.emailAuth?.enabled ? `<div class="auth-divider">or use your email</div><form id="email-auth-form"><label for="auth-email">Email address</label><input id="auth-email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"><label for="auth-password">Password</label><input id="auth-password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="At least 12 characters"><div class="card-actions"><button class="primary" type="submit" name="intent" value="login">Sign in</button><button class="ghost" type="submit" name="intent" value="signup">Create account</button></div><div class="card-actions"><button class="text-button" type="button" id="email-reset">Forgot password?</button><button class="text-button" type="button" id="email-resend">Resend verification</button></div><p id="email-auth-message" class="hint" role="status" aria-live="polite">Verify your address before your first sign-in. Passwords go directly to Firebase, never to NexusLife. Email sessions last one hour.</p></form>` : ''}</div>`;
+  const form = $('#email-auth-form');
+  if (!form) return;
+  form.addEventListener('submit', e => { e.preventDefault(); emailAuth(e.submitter?.value || 'login'); });
+  $('#email-reset').addEventListener('click', () => emailAuth('reset'));
+  $('#email-resend').addEventListener('click', () => emailAuth('resend'));
+}
+
+async function firebaseRequest(action, body) {
+  const key = state.status.emailAuth.apiKey;
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:' + action + '?key=' + encodeURIComponent(key), {
+    method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000)
+  });
+  const data = await r.json();
+  if (!r.ok) {
+    const code = data.error?.message || '';
+    if (code.startsWith('WEAK_PASSWORD')) throw new Error('Use at least 12 characters, with upper and lower case letters and a number.');
+    if (code.includes('TOO_MANY') || code.includes('QUOTA')) throw new Error('Email service limit reached. Please wait and try later.');
+    if (code.includes('EMAIL_EXISTS')) throw new Error('Could not create this account. Try sign-in or password reset.');
+    throw new Error('Could not complete this step. Check your email and password, or try password reset.');
+  }
+  return data;
+}
+
+async function emailAuth(intent) {
+  const email = $('#auth-email').value.trim();
+  const password = $('#auth-password').value;
+  const message = $('#email-auth-message');
+  if (!$('#auth-email').reportValidity() || (intent !== 'reset' && !$('#auth-password').reportValidity())) return;
+  const buttons = [...$('#email-auth-form').querySelectorAll('button')];
+  buttons.forEach(b => b.disabled = true);
+  message.textContent = 'Working...';
+  try {
+    if (intent === 'reset') {
+      try { await firebaseRequest('sendOobCode', { requestType: 'PASSWORD_RESET', email }); } catch { /* Do not enumerate registered addresses. */ }
+      message.textContent = 'If this address has an account, check its inbox and spam folder for password reset instructions.';
+      return;
+    }
+    if (intent === 'signup' && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{12,128}$/.test(password)) throw new Error('Use at least 12 characters, with upper and lower case letters and a number.');
+    const credentials = await firebaseRequest(intent === 'signup' ? 'signUp' : 'signInWithPassword', { email, password, returnSecureToken: true });
+    // Tokens remain in this function only. No localStorage or refresh-token persistence.
+    const info = await firebaseRequest('lookup', { idToken: credentials.idToken });
+    if (!info.users?.[0]?.emailVerified || intent === 'resend') {
+      if (info.users?.[0]?.emailVerified) { message.textContent = 'This email is already verified. Choose Sign in.'; return; }
+      await firebaseRequest('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: credentials.idToken });
+      message.textContent = 'Verification email sent. Open the Firebase link in your inbox or spam folder, then return here and sign in. Your workspace stays locked until verified.';
+      return;
+    }
+    await api('/api/auth/email/session', { method: 'POST', body: JSON.stringify({ idToken: credentials.idToken }) });
+    location.assign('/');
+  } catch (err) { message.textContent = err.message; }
+  finally { $('#auth-password').value = ''; buttons.forEach(b => b.disabled = false); }
 }
 
 // ---------- status ----------

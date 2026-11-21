@@ -164,3 +164,24 @@ test('Gmail consent is optional, scoped and bound to the initiating session',asy
   const callback=await nativeFetch(base+'/api/auth/google/callback?code=not-used&state='+saved.id,{redirect:'manual',headers:{cookie:binding+'; '+cookies.alice}});
   assert.equal(callback.headers.get('location'),'/?auth_error=session_changed');
 });
+test('email login is disabled unless both provider config and switch are present', async()=> {
+  config.emailAuthEnabled = false;
+  const r=await request('/api/auth/email/session',null,{method:'POST',body:JSON.stringify({idToken:'bad'})});
+  assert.equal(r.status,503);
+});
+test('untrusted email token cannot create users or access an existing Google workspace', async()=> {
+  config.emailAuthEnabled = true; config.firebaseProjectId='test-project'; config.firebaseApiKey='synthetic';
+  const oldFetch=globalThis.fetch;
+  globalThis.fetch=(url,opts)=> String(url).startsWith('https://www.googleapis.com/robot/') ? Promise.resolve(new Response(JSON.stringify({}),{headers:{'content-type':'application/json'}})) : oldFetch(url,opts);
+  try {
+    const r=await request('/api/auth/email/session',null,{method:'POST',body:JSON.stringify({idToken:'invalid'})});
+    assert.equal(r.status,401); assert.equal(r.headers.get('set-cookie'),null);
+    assert.equal((await store.findBy('users',{email:'bob@example.invalid'})).length,1);
+  } finally {globalThis.fetch=oldFetch;config.emailAuthEnabled=false;}
+});
+test('explicit session expiry is enforced before the seven-day default', async()=> {
+  const id='expired_fixture';
+  await store.insert('sessions',{id,userId:'bob',createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()-1000).toISOString()});
+  const r=await request('/api/events',null,{headers:{cookie:`nl_session=${id}.${hmacSign(config.sessionSecret,id)}`}});
+  assert.equal(r.status,401);
+});

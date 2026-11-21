@@ -149,3 +149,15 @@ This is **not** a claim of unlimited users, tested high concurrency, production 
 - Render free-instance limitations: https://render.com/docs/free
 
 Copyright 2026 Ritesh. All rights reserved.
+
+### Verified email/password login
+
+Email/password signup uses Firebase Authentication Spark and its managed verification sender. The browser sends credentials directly to Firebase over HTTPS; NexusLife stores neither passwords nor refresh tokens. Set `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY` (public Firebase web config), and `EMAIL_AUTH_ENABLED=true` only after enabling Email/Password in that same Firebase project. No Firebase service-account key is used.
+
+The server verifies RS256 signatures against Google's fixed Secure Token certificate endpoint, issuer, project audience, expiration, issued/auth times, password provider and verified-email claim. It also checks the current Firebase account before opening a one-hour application session. Password changes do not terminate an already-open application session instantly; it expires within one hour or can be signed out. Provider outages fail closed. Certificate keys have bounded cache lifetimes.
+
+Google and email/password identities are intentionally separate, even for the same address. There is no automatic email-based linking or inbox access. The existing 2804 Gmail trial requires its original Google identity; a new email/password workspace is empty. This avoids account-takeover through unsafe linking but is not a finished account-linking product.
+
+Spark currently permits 1,000 verification emails/day and 150 password-reset emails/day. Email-link login is disabled. Quotas, anti-abuse checks and recipient deliverability can limit signup; free tiers do not provide an unrestricted production SLA. No billing account, custom domain, Analytics or paid upgrade is required by this integration.
+
+Sources: https://firebase.google.com/docs/auth/limits , https://firebase.google.com/pricing , https://firebase.google.com/docs/reference/rest/auth , https://firebase.google.com/docs/auth/admin/verify-id-tokens .
