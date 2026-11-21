@@ -1,89 +1,27 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b1020">
-<title>NexusLife</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236d5cff'/%3E%3Cpath d='M10 22V10l12 12V10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ffffff">
+<title>NexusLife | A clearer next step</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23171717'/%3E%3Cpath d='M10 22V10l12 12V10' stroke='%237cff81' stroke-width='3' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <span class="logo">N</span>
-    <div>
-      <h1>NexusLife</h1>
-      <p class="tagline">An AI chief of staff you can audit, and switch off in one tap.</p>
-    </div>
-  </div>
-  <div class="topbar-right">
-    <span id="mode-chip" class="chip">loading</span>
-    <span id="user-chip" class="chip subtle"></span>
-    <button id="killswitch" class="danger ghost" title="Revoke Google access, cancel queued actions">Kill switch</button>
-  </div>
-</header>
-
-<nav class="tabs">
-  <button class="tab active" data-tab="approvals">Approvals <span id="pending-count" class="badge"></span></button>
-  <button class="tab" data-tab="activity">Activity</button>
-  <button class="tab" data-tab="audit">Audit trail</button>
-  <button class="tab" data-tab="memory">Memory</button>
-  <button class="tab" data-tab="settings">Settings</button>
-</nav>
-
-<main>
-  <section id="panel-approvals" class="panel active">
-    <div class="panel-head">
-      <h2>Approval queue</h2>
-      <div>
-        <button id="ingest" class="primary"></button>
-      </div>
-    </div>
-    <p class="hint" id="approvals-hint"></p>
-    <div id="approval-list" class="cards"></div>
-  </section>
-
-  <section id="panel-activity" class="panel">
-    <div class="panel-head"><h2>Pipeline activity</h2></div>
-    <div id="run-list"></div>
-    <h3 class="subhead">Ingested mail</h3>
-    <div id="event-list"></div>
-  </section>
-
-  <section id="panel-audit" class="panel">
-    <div class="panel-head">
-      <h2>Tamper-evident audit trail</h2>
-      <span id="audit-status" class="chip"></span>
-    </div>
-    <div id="audit-list"></div>
-  </section>
-
-  <section id="panel-memory" class="panel">
-    <div class="panel-head"><h2>Memory</h2></div>
-    <p class="hint">Everything here is user-visible and editable. Entries are encrypted at rest with your data key.</p>
-    <form id="memory-form" class="row">
-      <input id="memory-text" type="text" maxlength="1000" placeholder="e.g. Prefer viva slots after 6 PM IST" required>
-      <button class="primary" type="submit">Remember</button>
-    </form>
-    <div id="memory-list"></div>
-  </section>
-
-  <section id="panel-settings" class="panel">
-    <div class="panel-head"><h2>Autonomy settings</h2></div>
-    <p class="hint">L0 observe &middot; L1 suggest &middot; L2 approve &middot; L3 auto with undo window &middot; L4 never. Money, deletion and first-time external recipients can never exceed L2. Sending is <strong id="send-state"></strong> in this deployment.</p>
-    <div id="delegation-list"></div>
-    <h3 class="subhead">Connection</h3>
-    <div id="connection-info"></div>
-  </section>
+<a class="skip" href="#main">Skip to workspace</a>
+<header class="topbar"><a class="brand" href="/" aria-label="NexusLife home"><span class="logo" aria-hidden="true">✳</span><span>NexusLife<span class="brand-period">.</span></span></a><div class="topbar-right"><span id="mode-chip" class="chip">Loading</span><span id="user-chip" class="chip subtle"></span><button id="killswitch" class="danger ghost" title="Revoke Google access and cancel queued actions">Disconnect Google</button><button class="theme-toggle" id="theme-toggle" aria-label="Switch to dark theme" title="Change theme">☼</button></div></header>
+<main id="main">
+ <section class="hero"><div><p class="eyebrow"><span class="status-dot"></span> YOUR PERSONAL OPERATING LAYER</p><h1>Your next step,<br><span>without the noise.</span></h1><p class="hero-copy">A little less inbox. A little more headspace.<br>NexusLife prepares the details. You stay in control.</p></div><div class="hero-action"><button id="ingest" class="primary">Run sample inbox <span>↗</span></button><span>Read. Check. Prepare. Review.</span></div></section>
+ <div class="demo-notice" id="demo-notice"><span class="notice-icon">i</span><p><strong>This is a sample-data workspace.</strong> No real Google account is connected. Don't enter private information.</p><span class="notice-label">DEMO</span></div>
+ <section class="overview" aria-label="Workspace overview"><article class="overview-card"><div class="overview-top"><span>Awaiting your review</span><span class="overview-icon">↗</span></div><div class="metric"><strong id="metric-pending">0</strong><span>approval cards</span></div><p>You get the final say.</p><div class="card-decoration" aria-hidden="true"><span></span><span></span><span></span></div></article><article class="overview-card"><div class="overview-top"><span>Messages processed</span><span class="overview-icon">▤</span></div><div class="metric"><strong id="metric-processed">0</strong><span id="metric-source">sample messages</span></div><p>From inbox to a clear next step.</p><div class="mini-flow" aria-hidden="true"><i>Read</i><b>→</b><i>Check</i><b>→</b><i>Review</i></div></article><article class="overview-card control-card"><div class="overview-top"><span>Always in your hands</span><span class="overview-icon">✳</span></div><div class="metric"><strong class="metric-word">Drafts only.</strong></div><p>Email sending is disabled.</p><span class="control-pill"><span></span> Nothing sends from here</span></article></section>
+ <nav class="tabs" aria-label="Workspace"><button class="tab active" data-tab="approvals">Approvals <span id="pending-count" class="badge"></span></button><button class="tab" data-tab="activity">Activity</button><button class="tab" data-tab="audit">Audit trail</button><button class="tab" data-tab="memory">Memory</button><button class="tab" data-tab="settings">Settings</button></nav>
+ <div class="workspace-grid"><div class="workspace-content">
+  <section id="panel-approvals" class="panel active"><div class="panel-head"><div><p class="eyebrow">THE DECISION DESK</p><h2>Ready when you are<span class="title-dot">.</span></h2></div><span class="section-label">YOUR REVIEW QUEUE</span></div><p class="hint" id="approvals-hint"></p><div id="approval-list" class="cards"></div></section>
+  <section id="panel-activity" class="panel"><div class="panel-head"><div><p class="eyebrow">BEHIND THE SCENES</p><h2>Pipeline activity.</h2></div></div><p class="hint">Follow each message from extraction to review.</p><div id="run-list" class="table-wrap"></div><h3 class="subhead">Processed messages</h3><div id="event-list" class="table-wrap"></div></section>
+  <section id="panel-audit" class="panel"><div class="panel-head"><div><p class="eyebrow">A RECORD YOU CAN INSPECT</p><h2>Audit trail.</h2></div><span id="audit-status" class="chip"></span></div><p class="hint">A hash-linked record of each step. Tamper-evident, not tamper-proof.</p><div id="audit-list" class="table-wrap"></div></section>
+  <section id="panel-memory" class="panel"><div class="panel-head"><div><p class="eyebrow">CONTEXT, ON YOUR TERMS</p><h2>Memory.</h2></div></div><p class="hint">Personal memory entry is unavailable in the shared demo. Real account data stays disconnected until private, durable storage is ready.</p><form id="memory-form" class="row"><label class="sr-only" for="memory-text">Preference to remember</label><input id="memory-text" type="text" maxlength="1000" placeholder="A preference to remember" required><button class="primary" type="submit">Remember</button></form><div id="memory-list"></div></section>
+  <section id="panel-settings" class="panel"><div class="panel-head"><div><p class="eyebrow">YOU SET THE BOUNDARIES</p><h2>Workspace settings.</h2></div></div><p class="hint">Sending is <strong id="send-state"></strong>. This MVP supports reading, preparing and approving drafts. Other actions are not connected.</p><div id="delegation-list"></div><h3 class="subhead">Google connection</h3><div id="connection-info"></div></section>
+ </div><aside class="context-rail"><div class="rail-card"><span class="rail-kicker">THE NEXUSLIFE WAY</span><span class="rail-flower" aria-hidden="true">✳</span><h3>A helping hand.<br>Not the final say.</h3><p>Every draft comes back to you with the source and checks attached.</p><ol><li><span>01</span> Understand the message</li><li><span>02</span> Check the calendar</li><li><span>03</span> Prepare the draft</li><li><span>04</span> Put you in control</li></ol></div><div class="connection-card"><div><span class="status-dot"></span><strong id="rail-connection">Sample workspace</strong></div><p id="rail-connection-copy">Google is not connected.<br>Only sample data is in use.</p><button class="text-button" data-open-settings>Connection settings <span>↗</span></button></div><p class="rail-note">More clarity.<br>Fewer open loops.</p></aside></div>
 </main>
-
-<footer class="footer">
-  <p>NexusLife &middot; Personal AI operating layer &middot; private MVP</p>
-  <p>&copy; 2026 Ritesh. All rights reserved.</p>
-</footer>
-
-<div id="toast" class="toast hidden"></div>
-<script src="/app.js"></script>
-</body>
-</html>
+<footer class="footer"><a class="brand" href="/"><span class="logo" aria-hidden="true">✳</span><span>NexusLife.</span></a><p>Thoughtful assistance. Clear boundaries.</p><span>&copy; 2026 Ritesh. All rights reserved.</span></footer>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div><script src="/app.js"></script>
+</body></html>
