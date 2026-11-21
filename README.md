@@ -8,6 +8,11 @@
 ![Tests](https://img.shields.io/badge/tests-30%20passing-43d3a0)
 ![License](https://img.shields.io/badge/license-all%20rights%20reserved-f2b04e)
 
+**Live demo (Render free tier): https://nexuslife-dg8a.onrender.com**
+
+Runs in demo mode on bundled sample mail — no real account is touched. Free
+tier sleeps when idle, so the first load can take ~30 seconds to wake.
+
 NexusLife is a personal AI operating layer. It reads your inbox, extracts what
 each message actually asks for, checks requests against your real calendar,
 drafts a reply, and puts everything on a single approval card. Nothing is sent
