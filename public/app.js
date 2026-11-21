@@ -275,7 +275,23 @@ async function loadActivity() {
   }));
   const eventsById = Object.fromEntries(events.map((e) => [e.id, e]));
   const STATE_LABEL = { done: ['Processed', 'ok'], approval_pending: ['Waiting for your review', 'warn'], failed: ['Failed', 'bad'], blocked: ['Stopped for safety', 'bad'] };
-  const STEP_LABEL = { extract: 'read message', calendar: 'checked availability', draft: 'prepared reply', verify: 'checked draft', policy: 'safety review', done: 'finished' };
+  const stepLabel = (s) => {
+    if (s.name === 'extract') return s.injectionSuspected ? 'flagged suspicious content' : 'read message';
+    if (s.name === 'calendar') {
+      if (s.ok === false) return 'availability not checked';
+      return s.complete === false ? 'availability check incomplete' : 'checked availability';
+    }
+    if (s.name === 'draft') return 'prepared reply';
+    if (s.name === 'verify') {
+      if (s.ok !== false) return 'checked draft';
+      const failed = (s.checks || []).filter((c) => c.ok === false).map((c) => c.name);
+      return failed.length > 0 && failed.every((n) => n === 'proposed_slots_free') ? 'checked draft, availability unverified' : 'draft check found issues';
+    }
+    if (s.name === 'policy') return s.ok === false ? 'stopped by safety review' : 'safety review';
+    if (s.name === 'done') return s.note === 'no reply needed' ? 'no reply needed' : 'finished';
+    return s.name;
+  };
+  const stepTone = (s) => (s.ok === false ? (s.name === 'calendar' ? '' : 'fail') : 'ok');
   $('#run-list').innerHTML = runs.length ? `<table><tr><th>Message</th><th>Status</th><th>What happened</th><th>Started</th></tr>${runs.map((r) => {
     const ev = eventsById[r.eventId];
     const label = ev ? (ev.subject || ev.from || 'A message') : 'A message';
@@ -283,7 +299,7 @@ async function loadActivity() {
     return `<tr>
     <td>${esc(label)}</td>
     <td><span class="flag ${stateTone}">${esc(stateText)}</span></td>
-    <td>${(r.steps || []).map((s) => `<span class="step ${s.ok === false ? 'fail' : 'ok'}">${esc(STEP_LABEL[s.name] || s.name)}</span>`).join('')}</td>
+    <td>${(r.steps || []).map((s) => `<span class="step ${stepTone(s)}">${esc(stepLabel(s))}</span>`).join('')}</td>
     <td>${esc(fmtTime(r.createdAt))}</td>
   </tr>`;}).join('')}</table>` : '<div class="empty">No activity yet. Processed messages will appear here.</div>';
   $('#event-list').innerHTML = events.length ? `<table><tr><th>From</th><th>Subject</th><th>Source</th><th>Received</th></tr>${events.map((e) => `<tr>
