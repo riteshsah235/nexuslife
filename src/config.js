@@ -16,14 +16,15 @@ export function loadConfig(env = process.env) {
   const sendEnabled = bool(env.SEND_ENABLED, false);
   return {
     port,
-    baseUrl: env.BASE_URL || `http://localhost:${port}`,
+    baseUrl: env.BASE_URL || env.RENDER_EXTERNAL_URL || `http://localhost:${port}`,
     sessionSecret: env.SESSION_SECRET || '',
     masterKey: env.MASTER_KEY || '',
     dataDir: env.DATA_DIR || new URL('../data', import.meta.url).pathname,
     nodeEnv: env.NODE_ENV || 'development',
 
     allowedGoogleEmail: (env.ALLOWED_GOOGLE_EMAIL || '').toLowerCase(),
-    durableStoreReady: false, // enabled only by the verified database implementation
+    databaseUrl: env.DATABASE_URL || '',
+    durableStoreReady: false, // set only after a real database initialization
     googleClientId: env.GOOGLE_CLIENT_ID || '',
     googleClientSecret: env.GOOGLE_CLIENT_SECRET || '',
     googleConfigured,

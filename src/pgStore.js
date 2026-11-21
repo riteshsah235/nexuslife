@@ -1,7 +1,5 @@
-// Prepared asynchronous Postgres adapter. Not yet selected by the server.
-// All read-modify-write operations use a transaction and table lock. The
-// integration migration must also make audit append and approval execution
-// transactional across operations before enabling live account data.
+// Asynchronous PostgreSQL document store. Mutations serialize through a
+// transaction-scoped table lock, including audit append and action claims.
 export const SCHEMA_SQL = `CREATE TABLE IF NOT EXISTS documents (
   collection text NOT NULL,
   id text NOT NULL,
@@ -11,7 +9,8 @@ export const SCHEMA_SQL = `CREATE TABLE IF NOT EXISTS documents (
 )`;
 
 export class PgStore {
-  constructor(query, transaction) {
+  constructor(query, transaction, inTransaction = false) {
+    this.inTransaction = inTransaction;
     this.query = query;
     this.transaction = transaction;
   }
@@ -32,10 +31,11 @@ export class PgStore {
     return doc;
   }
   async mutate(work) {
+    if (this.inTransaction) return work(this);
     if (!this.transaction) throw new Error('Transactional database connection required');
     return this.transaction(async query => {
       await query('LOCK TABLE documents IN SHARE ROW EXCLUSIVE MODE');
-      return work(new PgStore(query));
+      return work(new PgStore(query, null, true));
     });
   }
   async _update(name, id, patch) {

@@ -4,8 +4,8 @@
 
 ![Version](https://img.shields.io/badge/version-0.1.0-6d5cff)
 ![Node](https://img.shields.io/badge/node-%3E%3D22-43d3a0)
-![Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-43d3a0)
-![Tests](https://img.shields.io/badge/tests-49%20passing-43d3a0)
+![Dependencies](https://img.shields.io/badge/runtime%20dependencies-pg-43d3a0)
+![Tests](https://img.shields.io/badge/tests-54%20passing-43d3a0)
 ![License](https://img.shields.io/badge/license-all%20rights%20reserved-f2b04e)
 
 **Live demo (Render free tier): https://nexuslife-dg8a.onrender.com**
@@ -15,8 +15,7 @@ tier sleeps when idle, so the first load can take ~30 seconds to wake.
 
 NexusLife is a personal AI operating layer. It reads your inbox, extracts what
 each message actually asks for, checks requests against your real calendar,
-drafts a reply, and puts everything on a single approval card. Nothing is sent
-without your tap. Every step lands in a tamper-evident audit trail.
+drafts a reply, and puts everything on a single approval card. The current release cannot send email. Approval creates a draft only. Every step lands in a tamper-evident audit trail.
 
 This repository is the **private MVP (vertical slice)** described in the
 NexusLife Architecture Blueprint v2.0: one flow, built end to end, with the
@@ -68,9 +67,9 @@ safety rails as real code instead of promises.
   source excerpt, summary, conflicts, free slots, policy reasons, verification
   checks and an editable draft. Approving **creates a Gmail draft** in live
   mode; in demo mode it records the exact payload locally instead. Sending is
-  disabled in this deployment: send actions are blocked in code
-  (`SEND_ENABLED=false` plus the policy guard), and the `gmail.send` scope is
-  additionally not requested unless sending is enabled.
+  disabled in this release: the send implementation is absent and live startup
+  rejects `SEND_ENABLED=true`. Note that `gmail.compose` itself permits sending;
+  scope selection alone is not the safety boundary.
 - **Autonomy ladder** - per-action-type control from L0 (observe) to L4
   (never), with hard ceilings: money, deletion and first-time external
   recipients can never run unattended.
@@ -300,7 +299,8 @@ Session-cookie auth. All JSON.
 
 ## Data schemas
 
-Stored as JSON collections under `DATA_DIR` (one file per collection).
+Demo storage uses JSON collections under `DATA_DIR` (one file per collection).
+With `DATABASE_URL`, collections are documents in PostgreSQL.
 
 **Event** (one per ingested message; `externalId` is the idempotency key)
 
@@ -381,7 +381,7 @@ Stored as JSON collections under `DATA_DIR` (one file per collection).
 npm test
 ```
 
-49 tests including HTTP access-control, OAuth signature/nonce validation, and an embedded PostgreSQL adapter suite:
+54 tests including HTTP access-control, OAuth signature/nonce validation, and an embedded PostgreSQL adapter suite:
 
 - `chronos.test.js` - conflict detection, slot finding across IST working
   hours, fully-busy windows, busy-range merging
@@ -403,13 +403,13 @@ reads *chain intact*, and exercise the kill switch.
 
 ## Deployment
 
-Deployed on **Render** as a free Web Service using the included
-`render.yaml` Blueprint:
+Deployed on **Render** as a free Web Service. The current manual deployment
+uses Oregon; the included `render.yaml` template selects Singapore:
 
 | Setting | Value |
 | --- | --- |
 | Runtime | Node |
-| Region | Singapore |
+| Region | Oregon |
 | Plan | Free |
 | Build command | `npm install` |
 | Start command | `node src/server.js` |
@@ -423,7 +423,8 @@ Notes:
   guarantee.
 - The free plan's disk is ephemeral: the JSON store resets on redeploy or
   restart. Do not use the JSON store for real mail on this host. The prepared
-  `pgStore.js` adapter is not yet wired to the server. A free external Postgres
+  `pgStore.js` adapter is selected when `DATABASE_URL` is configured, but
+  live mode remains deliberately disabled pending real-provider acceptance. A free external Postgres
   service is the planned route; no paid disk or plan is needed for the demo.
 - Set `SESSION_SECRET` and `MASTER_KEY` as environment variables
   (`render.yaml` can generate them). Without a stable `MASTER_KEY`,
@@ -473,8 +474,11 @@ approved Google email. These checks are tested locally, not a security audit.
 
 The asynchronous Postgres adapter has parameterized queries and transactional
 read-modify-write operations. Its SQL tests run against embedded PostgreSQL
-(PGlite), not Neon. Remaining: server/audit async conversion, atomic approval
-claims and recovery after external side effects, verified TLS connection,
-real database restart tests and end-to-end acceptance on free hosting.
-The adapter requires the `pg` driver when wired. PGlite is a development-only
-test dependency. No database account has been created by this release.
+(PGlite), not Neon. Server and audit access now use async calls. Audit append and approval claims
+are transactional; an interrupted or timed-out Gmail write becomes uncertain
+and cannot be retried automatically. Local tests include concurrent approval
+claims, concurrent audit append, transaction rollback and interrupted-action
+recovery. The installed `pg` driver requires verified TLS (`sslmode=verify-full`).
+Remaining: a real database connection, provider restart/key-recovery acceptance,
+and end-to-end acceptance on free hosting. The live-mode startup guard remains
+closed until those checks pass. PGlite is a development-only test dependency. No database account has been created by this release.

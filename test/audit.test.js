@@ -11,41 +11,41 @@ function fresh() {
   return new Store(dir);
 }
 
-test('audit chain verifies when untouched', () => {
+test('audit chain verifies when untouched', async () => {
   const audit = new AuditLog(fresh());
-  audit.append('u1', 'a', { x: 1 });
-  audit.append('u1', 'b', { y: 2 });
-  audit.append('u2', 'c', {});
-  const v = audit.verify();
+  await audit.append('u1', 'a', { x: 1 });
+  await audit.append('u1', 'b', { y: 2 });
+  await audit.append('u2', 'c', {});
+  const v = await audit.verify();
   assert.equal(v.ok, true);
   assert.equal(v.count, 3);
 });
 
-test('tampering with an entry breaks verification', () => {
+test('tampering with an entry breaks verification', async () => {
   const store = fresh();
   const audit = new AuditLog(store);
-  audit.append('u1', 'a', { x: 1 });
-  const second = audit.append('u1', 'b', { y: 2 });
-  audit.append('u1', 'c', {});
+  await audit.append('u1', 'a', { x: 1 });
+  const second = await audit.append('u1', 'b', { y: 2 });
+  await audit.append('u1', 'c', {});
   store.update('audit', second.id, { type: 'forged' });
-  const v = audit.verify();
+  const v = await audit.verify();
   assert.equal(v.ok, false);
   assert.equal(v.brokenAt, 2);
 });
 
-test('deleting a middle entry breaks the chain', () => {
+test('deleting a middle entry breaks the chain', async () => {
   const store = fresh();
   const audit = new AuditLog(store);
-  audit.append('u1', 'a', {});
-  const second = audit.append('u1', 'b', {});
-  audit.append('u1', 'c', {});
+  await audit.append('u1', 'a', {});
+  const second = await audit.append('u1', 'b', {});
+  await audit.append('u1', 'c', {});
   store.remove('audit', (e) => e.id === second.id);
-  assert.equal(audit.verify().ok, false);
+  assert.equal((await audit.verify()).ok, false);
 });
 
-test('secrets never enter the audit trail', () => {
+test('secrets never enter the audit trail', async () => {
   const audit = new AuditLog(fresh());
-  audit.append('u1', 'google.connected', { refreshToken: 'super-secret-value', email: 'a@b.c' });
+  await audit.append('u1', 'google.connected', { refreshToken: 'super-secret-value', email: 'a@b.c' });
   const entries = audit.store.all('audit');
   assert.equal(entries[0].details.refreshToken, '[redacted]');
   assert.equal(entries[0].details.email, 'a@b.c');

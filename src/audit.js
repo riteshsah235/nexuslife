@@ -11,13 +11,17 @@ export class AuditLog {
     this.store = store;
   }
 
-  last() {
-    const entries = this.store.all('audit');
+  async last() {
+    const entries = await this.store.all('audit');
     return entries.length ? entries[entries.length - 1] : null;
   }
 
-  append(userId, type, details = {}) {
-    const prev = this.last();
+  async append(userId, type, details = {}) {
+    return this.store.mutate(tx => new AuditLog(tx)._append(userId, type, details));
+  }
+
+  async _append(userId, type, details = {}) {
+    const prev = await this.last();
     const seq = prev ? prev.seq + 1 : 1;
     const prevHash = prev ? prev.hash : GENESIS;
     const body = {
@@ -26,17 +30,17 @@ export class AuditLog {
       type,
       details: redact(details),
       at: new Date().toISOString(),
-      prevHash,
+      prevHash
     };
     const unsigned = { id: `audit-${seq}`, ...body };
     const hash = sha256Hex(canonical(unsigned));
     const entry = { ...unsigned, hash };
-    this.store.insert('audit', entry);
+    await this.store.insert('audit', entry);
     return entry;
   }
 
-  verify() {
-    const entries = this.store.all('audit');
+  async verify() {
+    const entries = await this.store.all('audit');
     let prevHash = GENESIS;
     for (const entry of entries) {
       const { hash, ...unsigned } = entry;
@@ -64,8 +68,8 @@ function canonical(value) {
 function redact(details) {
   const out = {};
   for (const [k, v] of Object.entries(details || {})) {
-    if (/token|secret|password|key$/i.test(k)) { out[k] = '[redacted]'; continue; }
-    if (typeof v === 'string' && v.length > 500) { out[k] = v.slice(0, 500) + '...'; continue; }
+    if (/token|secret|password|key$/i.test(k)) {out[k] = '[redacted]';continue;}
+    if (typeof v === 'string' && v.length > 500) {out[k] = v.slice(0, 500) + '...';continue;}
     out[k] = v;
   }
   return out;

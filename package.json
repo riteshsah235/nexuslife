@@ -15,5 +15,8 @@
   "license": "UNLICENSED",
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.17"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
   }
 }

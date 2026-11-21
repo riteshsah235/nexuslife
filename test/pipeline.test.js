@@ -15,7 +15,7 @@ function fresh() {
   const store = new Store(dir);
   const audit = new AuditLog(store);
   const config = loadConfig({ LLM_PROVIDER: 'heuristic', SEND_ENABLED: 'false', TZ_OFFSET_MINUTES: '330', PORT: '0' });
-  const services = { getBusy: async () => demoBusy(), createDraft: async () => { throw new Error('demo has no gmail'); } };
+  const services = { getBusy: async () => demoBusy(), createDraft: async () => {throw new Error('demo has no gmail');} };
   const userId = 'demo-user';
   store.insert('delegations', { id: 'del-1', userId, levels: defaultDelegations() });
   return { store, audit, config, services, userId };
@@ -82,7 +82,7 @@ test('every pipeline step lands in the audit trail and the chain verifies', asyn
   }
   const types = new Set(store.all('audit').map((e) => e.type));
   for (const t of ['run.extract', 'run.calendar', 'run.policy']) assert.ok(types.has(t), `missing ${t}`);
-  assert.equal(audit.verify().ok, true);
+  assert.equal((await audit.verify()).ok, true);
 });
 
 test('live approval never falls back to recording a demo action', async () => {

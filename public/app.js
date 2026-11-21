@@ -33,7 +33,7 @@ function fmtTime(iso) {
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
     state.tab = btn.dataset.tab;
-    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-current', b === btn ? 'page' : 'false')); 
+    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-current', b === btn ? 'page' : 'false'));
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b === btn));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${state.tab}`));
     loadTab();
@@ -134,7 +134,7 @@ function cardHtml(a) {
   if (a.extractionSummary?.injectionSuspected) flags.push('<span class="flag bad">injection suspected - treated as data</span>');
   if (a.extractionSummary?.deadline) flags.push(`<span class="flag warn">deadline ${esc(new Date(a.extractionSummary.deadline).toLocaleDateString())}</span>`);
   flags.push(v.ok ? '<span class="flag ok">Checks passed</span>' : '<span class="flag warn">unverified</span>');
-  const statusFlag = a.status === 'pending' ? '' : `<span class="flag ${a.status === 'rejected' ? 'bad' : 'ok'}">${esc(a.status)}</span>`;
+  const statusFlag = a.status === 'pending' ? '' : `<span class="flag ${a.status === 'rejected' ? 'bad' : ['uncertain', 'executing'].includes(a.status) ? 'warn' : 'ok'}">${esc(a.status)}</span>`;
 
   const checkNames = { recipient_in_thread: 'Recipient matches the thread', proposed_slots_free: 'Calendar availability', no_new_links: 'No unexpected links', deadline_consistent: 'Deadline check' };
   const checks = (v.checks || []).map((c) => `<li class="${c.ok ? 'ok' : 'fail'}">${esc(checkNames[c.name] || c.name)}: ${esc(c.detail)}</li>`).join('');
@@ -160,6 +160,7 @@ function cardHtml(a) {
         <label>Body</label><textarea id="body-${a.id}" ${a.status === 'pending' ? '' : 'disabled'}>${esc(a.draft.bodyText)}</textarea>
       </div>
     </div>
+    ${a.status === 'uncertain' ? '<p class="action-note">The Gmail result was not confirmed. Check Gmail drafts before any further action. Automatic retry is disabled.</p>' : ''}
     <div class="source"><strong>Source excerpt</strong> (${a.sourceEvent?.demo ? 'sample' : 'inbox'}): ${esc(a.sourceEvent?.snippet || '')}</div>
     ${a.status === 'pending' ? `<div class="card-actions">
       <button class="ok" data-approve="${a.id}">${state.status?.mode === 'live' ? 'Approve Gmail draft' : 'Approve sample draft'} <span>↗</span></button>

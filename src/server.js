@@ -1,4 +1,4 @@
-// NexusLife private MVP server. Zero runtime dependencies (Node >= 22).
+// NexusLife private MVP server (Node >= 22). PostgreSQL uses the pg driver.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 
 import { loadConfig, randomId } from './config.js';
 import { Store } from './store.js';
+import { connectPgStore } from './pgStore.js';
 import { safeEqual, readCookie, validWriteRequest, validOAuthState, validateLiveConfig, verifyGoogleIdToken } from './security.js';
 import { CryptoBox, hmacSign } from './cryptoBox.js';
 import { AuditLog } from './audit.js';
-import { runEvent, resumeRuns, executeApproval } from './orchestrator.js';
+import { runEvent, resumeRuns, executeApproval, recoverInterruptedActions } from './orchestrator.js';
 import { demoEvents, demoBusy } from './demoData.js';
 import * as oauth from './google/oauth.js';
 import * as gmail from './google/gmail.js';
@@ -22,12 +23,13 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
 
 const config = loadConfig();
+// Retain the live gate until provider restart acceptance has been completed.
+const store = config.databaseUrl ? await connectPgStore(config.databaseUrl) : new Store(config.dataDir);
 validateLiveConfig(config);
 if (!config.sessionSecret) {
   config.sessionSecret = crypto.randomBytes(32).toString('hex');
   console.warn('[nexuslife] SESSION_SECRET not set; using an ephemeral secret (sessions reset on restart).');
 }
-const store = new Store(config.dataDir);
 const box = new CryptoBox(config.masterKey);
 if (box.ephemeral) console.warn('[nexuslife] MASTER_KEY not set; using an ephemeral key (encrypted data will not survive restart).');
 const audit = new AuditLog(store);
@@ -44,7 +46,7 @@ function json(res, status, data) {
     'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
-    'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=()'
   });
   res.end(body);
 }
@@ -52,63 +54,63 @@ function json(res, status, data) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let data = '';
-    req.on('data', (c) => { data += c; if (data.length > 1e6) req.destroy(); });
-    req.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); } });
+    req.on('data', (c) => {data += c;if (data.length > 1e6) req.destroy();});
+    req.on('end', () => {try {resolve(data ? JSON.parse(data) : {});} catch (e) {reject(e);}});
     req.on('error', reject);
   });
 }
 
-function getSession(req) {
+async function getSession(req) {
   const cookie = req.headers.cookie || '';
   const m = cookie.match(/(?:^|;\s*)nl_session=([A-Za-z0-9_\-.]+)/);
   if (!m) return null;
   const [id, sig] = m[1].split('.');
   if (!id || !sig || !safeEqual(hmacSign(config.sessionSecret, id), sig)) return null;
-  const session = store.get('sessions', id);
+  const session = await store.get('sessions', id);
   const age = session ? Date.now() - Date.parse(session.createdAt) : NaN;
   if (!session || !Number.isFinite(age) || age < 0 || age > 604800000) return null;
   if (config.mode() === 'live' && session.userId === DEMO_USER) return null;
   return session;
 }
 
-function setSession(res, userId) {
+async function setSession(res, userId) {
   const id = randomId('sess_').replaceAll('-', '');
-  store.insert('sessions', { id, userId, createdAt: new Date().toISOString() });
+  await store.insert('sessions', { id, userId, createdAt: new Date().toISOString() });
   const secure = config.nodeEnv === 'production' ? '; Secure' : '';
   res.setHeader('set-cookie', `nl_session=${id}.${hmacSign(config.sessionSecret, id)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${secure}`);
 }
 
-function requireSession(req, res) {
-  const session = getSession(req);
-  if (!session) { json(res, 401, { error: 'not signed in' }); return null; }
+async function requireSession(req, res) {
+  const session = await getSession(req);
+  if (!session) {json(res, 401, { error: 'not signed in' });return null;}
   return session;
 }
 
-function currentUser(req) {
-  const session = getSession(req);
+async function currentUser(req) {
+  const session = await getSession(req);
   return session ? session.userId : null;
 }
 
 // ---------- Google connection (live mode) ----------
 
-function userDek(userId) {
-  const user = store.get('users', userId);
+async function userDek(userId) {
+  const user = await store.get('users', userId);
   if (!user) return null;
   return box.unwrapDek(user.wrappedDek);
 }
 
 async function liveAccessToken(userId) {
-  const conn = store.findOne('connections', (c) => c.userId === userId && c.provider === 'google' && c.status === 'active');
+  const conn = await store.findOne('connections', (c) => c.userId === userId && c.provider === 'google' && c.status === 'active');
   if (!conn) return null;
-  const dek = userDek(userId);
+  const dek = await userDek(userId);
   const refreshToken = box.decrypt(dek, conn.encRefreshToken);
   if (conn.accessTokenExpiresAt && Date.parse(conn.accessTokenExpiresAt) > Date.now() + 60000 && conn.encAccessToken) {
     return box.decrypt(dek, conn.encAccessToken);
   }
   const refreshed = await oauth.refreshAccessToken({ config, refreshToken });
-  store.update('connections', conn.id, {
+  await store.update('connections', conn.id, {
     encAccessToken: box.encrypt(dek, refreshed.access_token),
-    accessTokenExpiresAt: new Date(Date.now() + (refreshed.expires_in || 3600) * 1000).toISOString(),
+    accessTokenExpiresAt: new Date(Date.now() + (refreshed.expires_in || 3600) * 1000).toISOString()
   });
   return refreshed.access_token;
 }
@@ -126,7 +128,7 @@ const services = {
     const token = await liveAccessToken(userId);
     if (!token) throw new Error('no active Google connection');
     return gmail.createDraft(token, { to: draft.to, subject: draft.subject, bodyText: draft.bodyText, threadId: event?.threadId });
-  },
+  }
 };
 
 async function syncGmail(userId) {
@@ -135,11 +137,11 @@ async function syncGmail(userId) {
   const ids = await gmail.listMessageIds(token, { maxResults: 10 });
   let synced = 0;
   for (const id of ids) {
-    const existing = store.findOne('events', (e) => e.userId === userId && e.externalId === id);
+    const existing = await store.findOne('events', (e) => e.userId === userId && e.externalId === id);
     if (existing) continue; // idempotent: one run per message id
     const msg = await gmail.getMessage(token, id);
     const fromMatch = msg.from.match(/^(.*?)\s*<([^>]+)>$/);
-    const event = store.insert('events', {
+    const [event, created] = await store.insertOnce('events', { userId, externalId: msg.id }, {
       id: randomId('evt-'),
       userId,
       source: 'gmail',
@@ -154,9 +156,10 @@ async function syncGmail(userId) {
       bodyText: msg.bodyText,
       attachments: msg.attachments,
       receivedAt: new Date().toISOString(),
-      status: 'new',
+      status: 'new'
     });
-    audit.append(userId, 'gmail.message.ingested', { externalId: msg.id, subject: (msg.subject || '').slice(0, 120) });
+    if (!created) continue;
+    await audit.append(userId, 'gmail.message.ingested', { externalId: msg.id, subject: (msg.subject || '').slice(0, 120) });
     await runEvent({ store, audit, config, services, event });
     synced += 1;
   }
@@ -168,15 +171,15 @@ async function syncGmail(userId) {
 const routes = [];
 function route(method, pattern, handler) {
   const keys = [];
-  const rx = new RegExp('^' + pattern.replace(/:[^/]+/g, (m) => { keys.push(m.slice(1)); return '([^/]+)'; }) + '$');
+  const rx = new RegExp('^' + pattern.replace(/:[^/]+/g, (m) => {keys.push(m.slice(1));return '([^/]+)';}) + '$');
   routes.push({ method, rx, keys, handler });
 }
 
 route('GET', '/health', (req, res) => json(res, 200, { ok: true, mode: config.mode() }));
 
-route('GET', '/api/status', (req, res) => {
-  const userId = currentUser(req);
-  const conn = userId ? store.findOne('connections', (c) => c.userId === userId && c.status === 'active') : null;
+route('GET', '/api/status', async (req, res) => {
+  const userId = await currentUser(req);
+  const conn = userId ? await store.findOne('connections', (c) => c.userId === userId && c.status === 'active') : null;
   json(res, 200, {
     mode: config.mode(),
     signedIn: Boolean(userId),
@@ -187,21 +190,21 @@ route('GET', '/api/status', (req, res) => {
     draftsEnabled: config.enableDrafts,
     llmProvider: config.anthropicApiKey || config.openaiApiKey ? config.llmProvider : 'heuristic',
     undoWindowMinutes: config.undoWindowMinutes,
-    audit: audit.verify(),
+    audit: await audit.verify(),
     warnings: [
-      ...(box.ephemeral ? ['MASTER_KEY unset: encrypted data uses an ephemeral key'] : []),
-      ...(!config.googleConfigured ? ['Google OAuth not configured: running on bundled sample mail'] : []),
-    ],
+    ...(box.ephemeral ? ['MASTER_KEY unset: encrypted data uses an ephemeral key'] : []),
+    ...(!config.googleConfigured ? ['Google OAuth not configured: running on bundled sample mail'] : [])]
+
   });
 });
 
-route('GET', '/api/auth/google/start', (req, res) => {
+route('GET', '/api/auth/google/start', async (req, res) => {
   if (!config.googleConfigured) return json(res, 400, { error: 'Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (see README).' });
   const { verifier, challenge } = oauth.newPkce();
   const state = crypto.randomBytes(16).toString('base64url');
   const browserBinding = crypto.randomBytes(32).toString('base64url');
   const nonce = crypto.randomBytes(32).toString('base64url');
-  store.insert('oauthStates', { id: state, verifier, browserBinding, nonce, createdAt: new Date().toISOString() });
+  await store.insert('oauthStates', { id: state, verifier, browserBinding, nonce, createdAt: new Date().toISOString() });
   res.setHeader('set-cookie', `nl_oauth=${browserBinding}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=600${config.nodeEnv === 'production' ? '; Secure' : ''}`);
   const redirectUri = `${config.baseUrl}/api/auth/google/callback`;
   res.writeHead(302, { location: oauth.authUrl({ config, redirectUri, state, challenge, nonce }) });
@@ -211,9 +214,14 @@ route('GET', '/api/auth/google/start', (req, res) => {
 route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
-  const saved = state && store.get('oauthStates', state);
-  if (!code || !validOAuthState(saved, readCookie(req, 'nl_oauth'))) return json(res, 400, { error: 'invalid OAuth callback' });
-  store.remove('oauthStates', (s) => s.id === state);
+  if (!code || !state) return json(res, 400, { error: 'invalid OAuth callback' });
+  const saved = await store.mutate(async tx => {
+    const candidate = await tx.get('oauthStates', state);
+    if (!validOAuthState(candidate, readCookie(req, 'nl_oauth'))) return null;
+    await tx.remove('oauthStates', item => item.id === state);
+    return candidate;
+  });
+  if (!saved) return json(res, 400, { error: 'invalid OAuth callback' });
   try {
     const redirectUri = `${config.baseUrl}/api/auth/google/callback`;
     const tokens = await oauth.exchangeCode({ config, code, redirectUri, verifier: saved.verifier });
@@ -226,34 +234,27 @@ route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
     const idClaims = verifyGoogleIdToken(tokens.id_token, { clientId: config.googleClientId, nonce: saved.nonce, keys });
     if (idClaims.email.toLowerCase() !== config.allowedGoogleEmail) return json(res, 403, { error: 'This Google account is not allowed' });
     const userId = 'user-' + idClaims.sub;
-    const existingUser = store.get('users', userId);
-    const dek = existingUser ? box.unwrapDek(existingUser.wrappedDek) : box.generateDek();
-    store.upsertBy('users', { id: userId }, {
-      id: userId,
-      email: idClaims.email || '',
-      name: idClaims.name || '',
-      wrappedDek: box.wrapDek(dek),
-      trustMode: 'A',
-      createdAt: new Date().toISOString(),
-    });
-    store.upsertBy('connections', { userId, provider: 'google' }, {
-      id: randomId('conn-'),
-      userId,
-      provider: 'google',
-      email: idClaims.email || '',
-      scopes: (tokens.scope || '').split(' ').filter(Boolean),
-      encRefreshToken: box.encrypt(dek, tokens.refresh_token),
-      encAccessToken: box.encrypt(dek, tokens.access_token),
-      accessTokenExpiresAt: new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString(),
-      status: 'active',
-      createdAt: new Date().toISOString(),
-    });
-    if (!store.findOne('delegations', (d) => d.userId === userId)) {
+    await store.mutate(async tx => {
+      const existingUser = await tx.get('users', userId);
+      const dek = existingUser ? box.unwrapDek(existingUser.wrappedDek) : box.generateDek();
+      await tx.upsertBy('users', { id: userId }, {
+        id: userId, email: idClaims.email || '', name: idClaims.name || '',
+        wrappedDek: box.wrapDek(dek), trustMode: 'A',
+        createdAt: existingUser?.createdAt || new Date().toISOString()
+      });
+      await tx.upsertBy('connections', { userId, provider: 'google' }, {
+        id: randomId('conn-'), userId, provider: 'google', email: idClaims.email || '',
+        scopes: (tokens.scope || '').split(' ').filter(Boolean),
+        encRefreshToken: box.encrypt(dek, tokens.refresh_token),
+        encAccessToken: box.encrypt(dek, tokens.access_token),
+        accessTokenExpiresAt: new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString(),
+        status: 'active', createdAt: new Date().toISOString()
+      });
       const { defaultDelegations } = await import('./policy.js');
-      store.insert('delegations', { id: randomId('del-'), userId, levels: defaultDelegations() });
-    }
-    audit.append(userId, 'google.connected', { email: idClaims.email || '', scopes: tokens.scope || '' });
-    setSession(res, userId);
+      await tx.insertOnce('delegations', { userId }, { id: randomId('del-'), userId, levels: defaultDelegations() });
+      await new AuditLog(tx)._append(userId, 'google.connected', { email: idClaims.email || '', scopes: tokens.scope || '' });
+    });
+    await setSession(res, userId);
     res.writeHead(302, { location: '/' });
     res.end();
   } catch (err) {
@@ -261,28 +262,24 @@ route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
   }
 });
 
-route('POST', '/api/demo/start', (req, res) => {
+route('POST', '/api/demo/start', async (req, res) => {
   if (config.mode() !== 'demo') return json(res, 400, { error: 'demo ingest is only available without Google credentials' });
-  setSession(res, DEMO_USER);
-  if (!store.findOne('users', (u) => u.id === DEMO_USER)) {
-    store.insert('users', { id: DEMO_USER, email: 'demo@nexuslife.local', name: 'Demo User', wrappedDek: box.wrapDek(box.generateDek()), trustMode: 'A', createdAt: new Date().toISOString() });
-    const levels = {};
-    import('./policy.js').then(({ defaultDelegations }) => {
-      store.insert('delegations', { id: randomId('del-'), userId: DEMO_USER, levels: defaultDelegations() });
-    });
-  }
+  await setSession(res, DEMO_USER);
+  const { defaultDelegations } = await import('./policy.js');
+  await store.insertOnce('users', { id: DEMO_USER }, { id: DEMO_USER, email: 'demo@nexuslife.local', name: 'Demo User', wrappedDek: box.wrapDek(box.generateDek()), trustMode: 'A', createdAt: new Date().toISOString() });
+  await store.insertOnce('delegations', { userId: DEMO_USER }, { id: randomId('del-'), userId: DEMO_USER, levels: defaultDelegations() });
   json(res, 200, { ok: true, userId: DEMO_USER });
 });
 
 route('POST', '/api/demo/ingest', async (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
+  const session = await requireSession(req, res);if (!session) return;
   if (config.mode() !== 'demo') return json(res, 400, { error: 'demo ingest is only available without Google credentials' });
   let added = 0;
   for (const evt of demoEvents(session.userId)) {
-    const [, created] = store.insertOnce('events', { userId: session.userId, externalId: evt.externalId }, { ...evt, userId: session.userId });
+    const [, created] = await store.insertOnce('events', { userId: session.userId, externalId: evt.externalId }, { ...evt, userId: session.userId });
     if (created) {
-      audit.append(session.userId, 'demo.message.ingested', { externalId: evt.externalId, subject: evt.subject.slice(0, 120) });
-      await runEvent({ store, audit, config, services, event: store.findOne('events', (e) => e.externalId === evt.externalId && e.userId === session.userId) });
+      await audit.append(session.userId, 'demo.message.ingested', { externalId: evt.externalId, subject: evt.subject.slice(0, 120) });
+      await runEvent({ store, audit, config, services, event: await store.findOne('events', (e) => e.externalId === evt.externalId && e.userId === session.userId) });
       added += 1;
     }
   }
@@ -290,7 +287,7 @@ route('POST', '/api/demo/ingest', async (req, res) => {
 });
 
 route('POST', '/api/sync', async (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
+  const session = await requireSession(req, res);if (!session) return;
   if (config.mode() !== 'live') return json(res, 400, { error: 'live sync needs Google OAuth; use /api/demo/ingest in demo mode' });
   try {
     json(res, 200, { ok: true, ...(await syncGmail(session.userId)) });
@@ -299,69 +296,74 @@ route('POST', '/api/sync', async (req, res) => {
   }
 });
 
-route('GET', '/api/approvals', (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
-  const cards = store.find('approvals', (a) => a.userId === session.userId)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+route('GET', '/api/approvals', async (req, res) => {
+  const session = await requireSession(req, res);if (!session) return;
+  const cards = (await store.find('approvals', (a) => a.userId === session.userId)).
+  sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   json(res, 200, { approvals: cards });
 });
 
 route('POST', '/api/approvals/:id/approve', async (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
-  const card = store.get('approvals', req.params.id);
+  const session = await requireSession(req, res);if (!session) return;
+  const card = await store.get('approvals', req.params.id);
   if (!card || card.userId !== session.userId) return json(res, 404, { error: 'not found' });
   const body = await readBody(req).catch(() => ({}));
-  const editedDraft = body.draft && typeof body.draft.bodyText === 'string'
-    ? { ...card.draft, subject: String(body.draft.subject || card.draft.subject).slice(0, 200), bodyText: body.draft.bodyText.slice(0, 4000) }
-    : undefined;
+  const editedDraft = body.draft && typeof body.draft.bodyText === 'string' ?
+  { ...card.draft, subject: String(body.draft.subject || card.draft.subject).slice(0, 200), bodyText: body.draft.bodyText.slice(0, 4000) } :
+  undefined;
   try {
     const updated = await executeApproval({ store, audit, config, services, cardId: card.id, approvedBy: session.userId, editedDraft });
-    audit.append(session.userId, 'approval.approved', { approvalId: card.id, edited: Boolean(editedDraft) });
+    await audit.append(session.userId, 'approval.approved', { approvalId: card.id, edited: Boolean(editedDraft) });
     json(res, 200, { ok: true, approval: updated });
   } catch (err) {
     json(res, 500, { error: String(err.message || err) });
   }
 });
 
-route('POST', '/api/approvals/:id/reject', (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
-  const card = store.get('approvals', req.params.id);
+route('POST', '/api/approvals/:id/reject', async (req, res) => {
+  const session = await requireSession(req, res);if (!session) return;
+  const card = await store.get('approvals', req.params.id);
   if (!card || card.userId !== session.userId) return json(res, 404, { error: 'not found' });
-  const updated = store.update('approvals', card.id, { status: 'rejected', rejectedAt: new Date().toISOString() });
-  store.update('runs', card.runId, { state: 'done' });
-  audit.append(session.userId, 'approval.rejected', { approvalId: card.id });
+  const updated = await store.mutate(async tx => {
+    const fresh = await tx.get('approvals', card.id);
+    if (fresh.status !== 'pending') throw new Error('Only pending approvals can be rejected');
+    const result = await tx.update('approvals', card.id, { status: 'rejected', rejectedAt: new Date().toISOString() });
+    await tx.update('runs', card.runId, { state: 'done' });
+    await new AuditLog(tx)._append(session.userId, 'approval.rejected', { approvalId: card.id });
+    return result;
+  });
   json(res, 200, { ok: true, approval: updated });
 });
 
-route('GET', '/api/events', (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
-  const events = store.find('events', (e) => e.userId === session.userId)
-    .map(({ bodyText, ...e }) => ({ ...e, hasBody: Boolean(bodyText) }))
-    .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+route('GET', '/api/events', async (req, res) => {
+  const session = await requireSession(req, res);if (!session) return;
+  const events = (await store.find('events', (e) => e.userId === session.userId)).
+  map(({ bodyText, ...e }) => ({ ...e, hasBody: Boolean(bodyText) })).
+  sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
   json(res, 200, { events });
 });
 
-route('GET', '/api/runs', (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
-  const runs = store.find('runs', (r) => r.userId === session.userId)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+route('GET', '/api/runs', async (req, res) => {
+  const session = await requireSession(req, res);if (!session) return;
+  const runs = (await store.find('runs', (r) => r.userId === session.userId)).
+  sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   json(res, 200, { runs });
 });
 
-route('GET', '/api/audit', (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
-  const entries = store.all('audit').filter((a) => a.userId === session.userId || a.userId === 'system');
-  json(res, 200, { verification: audit.verify(), entries: entries.slice(-200).reverse() });
+route('GET', '/api/audit', async (req, res) => {
+  const session = await requireSession(req, res);if (!session) return;
+  const entries = (await store.all('audit')).filter((a) => a.userId === session.userId || a.userId === 'system');
+  json(res, 200, { verification: await audit.verify(), entries: entries.slice(-200).reverse() });
 });
 
-route('GET', '/api/delegations', (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
-  const del = store.findOne('delegations', (d) => d.userId === session.userId);
+route('GET', '/api/delegations', async (req, res) => {
+  const session = await requireSession(req, res);if (!session) return;
+  const del = await store.findOne('delegations', (d) => d.userId === session.userId);
   json(res, 200, { levels: del ? del.levels : {} });
 });
 
 route('PUT', '/api/delegations', async (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
+  const session = await requireSession(req, res);if (!session) return;
   const body = await readBody(req).catch(() => ({}));
   const { ACTION_TYPES, LEVELS } = await import('./policy.js');
   const levels = body.levels || {};
@@ -372,66 +374,66 @@ route('PUT', '/api/delegations', async (req, res) => {
       return json(res, 400, { error: `${meta.label} cannot exceed ${meta.maxLevel}` });
     }
   }
-  store.upsertBy('delegations', { userId: session.userId }, { id: randomId('del-'), userId: session.userId, levels });
-  audit.append(session.userId, 'delegations.updated', { levels });
+  await store.upsertBy('delegations', { userId: session.userId }, { id: randomId('del-'), userId: session.userId, levels });
+  await audit.append(session.userId, 'delegations.updated', { levels });
   json(res, 200, { ok: true, levels });
 });
 
-route('GET', '/api/memories', (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
-  const dek = userDek(session.userId);
-  const memories = store.find('memories', (m) => m.userId === session.userId).map((m) => ({
+route('GET', '/api/memories', async (req, res) => {
+  const session = await requireSession(req, res);if (!session) return;
+  const dek = await userDek(session.userId);
+  const memories = (await store.find('memories', (m) => m.userId === session.userId)).map((m) => ({
     ...m,
     text: dek ? box.decrypt(dek, m.encText) : m.encText,
-    encText: undefined,
+    encText: undefined
   }));
   json(res, 200, { memories });
 });
 
 route('POST', '/api/memories', async (req, res) => {
   if (config.mode() === 'demo') return json(res, 400, { error: 'Personal memory entry is disabled in the shared sample-data demo' });
-  const session = requireSession(req, res); if (!session) return;
+  const session = await requireSession(req, res);if (!session) return;
   const body = await readBody(req).catch(() => ({}));
   const text = String(body.text || '').trim().slice(0, 1000);
   if (!text) return json(res, 400, { error: 'text required' });
-  const dek = userDek(session.userId);
-  const mem = store.insert('memories', {
+  const dek = await userDek(session.userId);
+  const mem = await store.insert('memories', {
     id: randomId('mem-'),
     userId: session.userId,
     encText: dek ? box.encrypt(dek, text) : text,
     source: 'user',
     editable: true,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date().toISOString()
   });
-  audit.append(session.userId, 'memory.created', { memoryId: mem.id });
+  await audit.append(session.userId, 'memory.created', { memoryId: mem.id });
   json(res, 200, { ok: true, memory: { ...mem, text, encText: undefined } });
 });
 
-route('DELETE', '/api/memories/:id', (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
-  const removed = store.remove('memories', (m) => m.id === req.params.id && m.userId === session.userId);
-  if (removed) audit.append(session.userId, 'memory.deleted', { memoryId: req.params.id });
+route('DELETE', '/api/memories/:id', async (req, res) => {
+  const session = await requireSession(req, res);if (!session) return;
+  const removed = await store.remove('memories', (m) => m.id === req.params.id && m.userId === session.userId);
+  if (removed) await audit.append(session.userId, 'memory.deleted', { memoryId: req.params.id });
   json(res, 200, { ok: removed > 0 });
 });
 
 route('POST', '/api/killswitch', async (req, res) => {
-  const session = requireSession(req, res); if (!session) return;
+  const session = await requireSession(req, res);if (!session) return;
   const userId = session.userId;
-  const conn = store.findOne('connections', (c) => c.userId === userId && c.status === 'active');
+  const conn = await store.findOne('connections', (c) => c.userId === userId && c.status === 'active');
   if (conn) {
-    const dek = userDek(userId);
-    try { await oauth.revokeToken(box.decrypt(dek, conn.encRefreshToken)); } catch { /* best effort */ }
+    const dek = await userDek(userId);
+    try {await oauth.revokeToken(box.decrypt(dek, conn.encRefreshToken));} catch {/* best effort */}
   }
-  store.remove('connections', (c) => c.userId === userId);
-  store.remove('actions', (a) => a.userId === userId && a.status === 'queued');
-  store.remove('oauthStates', () => true);
-  audit.append(userId, 'killswitch.activated', { revokedConnection: Boolean(conn) });
+  await store.remove('connections', (c) => c.userId === userId);
+  await store.remove('actions', (a) => a.userId === userId && a.status === 'queued');
+  await store.remove('oauthStates', () => true);
+  await audit.append(userId, 'killswitch.activated', { revokedConnection: Boolean(conn) });
   json(res, 200, { ok: true, note: 'Google tokens revoked, connection removed, queued actions cancelled. Audit trail preserved.' });
 });
 
-route('POST', '/api/logout', (req, res) => {
-  const session = getSession(req);
-  if (session) store.remove('sessions', (s) => s.id === session.id);
+route('POST', '/api/logout', async (req, res) => {
+  const session = await getSession(req);
+  if (session) await store.remove('sessions', (s) => s.id === session.id);
   res.setHeader('set-cookie', 'nl_session=; HttpOnly; Path=/; Max-Age=0');
   json(res, 200, { ok: true });
 });
@@ -472,6 +474,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 async function boot() {
+  await recoverInterruptedActions({ store });
   const resumed = await resumeRuns({ store, audit, config, services });
   if (resumed) console.log(`[nexuslife] resumed ${resumed} interrupted run(s)`);
   server.listen(config.port, () => {

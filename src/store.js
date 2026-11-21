@@ -10,6 +10,14 @@ export class Store {
     this.dir = dir;
     fs.mkdirSync(dir, { recursive: true });
     this.collections = new Map();
+    this.mutationQueue = Promise.resolve();
+  }
+
+  // Demo storage only. Serialize async read-modify-write work in one process.
+  mutate(work) {
+    const task = this.mutationQueue.then(() => work(this));
+    this.mutationQueue = task.catch(() => {});
+    return task;
   }
 
   _file(name) {

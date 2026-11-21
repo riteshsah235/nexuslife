@@ -8,6 +8,7 @@
 // Every step is recorded on the run document so a restart can resume.
 
 import { randomId } from './config.js';
+import { AuditLog } from './audit.js';
 import { extractStructured } from './reader.js';
 import { draftReply } from './drafter.js';
 import { verifyDraft } from './verify.js';
@@ -20,28 +21,28 @@ export async function getBusyRanges(services, event) {
 }
 
 export async function runEvent({ store, audit, config, services, event }) {
-  const [run, created] = store.insertOnce('runs', { eventId: event.id, userId: event.userId }, {
+  const [run, created] = await store.insertOnce('runs', { eventId: event.id, userId: event.userId }, {
     id: randomId('run-'),
     eventId: event.id,
     userId: event.userId,
     state: 'extract',
     steps: [],
     createdAt: new Date().toISOString(),
-    costTokens: 0,
+    costTokens: 0
   });
-  if (!created && ['approval_pending', 'done', 'failed', 'blocked'].includes(run.state)) return run;
+  if (!created) return run; // another request owns this run, including in-flight work
 
-  const step = (name, data) => {
+  const step = async (name, data) => {
     run.steps.push({ name, at: new Date().toISOString(), ...data });
-    store.update('runs', run.id, { steps: run.steps, state: name });
-    audit.append(event.userId, `run.${name}`, { runId: run.id, eventId: event.id, ok: data.ok });
+    await store.update('runs', run.id, { steps: run.steps, state: name });
+    await audit.append(event.userId, `run.${name}`, { runId: run.id, eventId: event.id, ok: data.ok });
   };
 
   try {
     // 1. Quarantined read of untrusted content.
     const { extraction, extractor } = await extractStructured(config, event.bodyText || event.snippet || '');
-    step('extract', { ok: true, extractor, injectionSuspected: extraction.injectionSuspected });
-    store.update('events', event.id, { extraction });
+    await step('extract', { ok: true, extractor, injectionSuspected: extraction.injectionSuspected });
+    await store.update('events', event.id, { extraction });
 
     // 2. Calendar: conflicts for sender-proposed times + alternative slots.
     const now = new Date();
@@ -49,23 +50,23 @@ export async function runEvent({ store, audit, config, services, event }) {
     const busy = mergeBusy(await getBusyRanges(services, event));
     const conflicts = detectConflicts(extraction.proposedTimes, busy);
     const wantsSchedule = extraction.requestedAction === 'schedule' || extraction.proposedTimes.length > 0;
-    const freeSlots = wantsSchedule
-      ? findFreeSlots({
-          busy,
-          durationMin: 30,
-          windowStart: now.toISOString(),
-          windowEnd: windowEnd.toISOString(),
-          tzOffsetMin: config.tzOffsetMinutes,
-          count: 3,
-        })
-      : [];
-    step('calendar', { ok: true, busyCount: busy.length, conflicts: conflicts.length, slotsFound: freeSlots.length });
+    const freeSlots = wantsSchedule ?
+    findFreeSlots({
+      busy,
+      durationMin: 30,
+      windowStart: now.toISOString(),
+      windowEnd: windowEnd.toISOString(),
+      tzOffsetMin: config.tzOffsetMinutes,
+      count: 3
+    }) :
+    [];
+    await step('calendar', { ok: true, busyCount: busy.length, conflicts: conflicts.length, slotsFound: freeSlots.length });
 
     // 3. Draft the reply (only when a reply is warranted).
     if (!['reply', 'schedule', 'other'].includes(extraction.requestedAction)) {
-      step('done', { ok: true, note: 'no reply needed' });
-      store.update('runs', run.id, { state: 'done' });
-      return store.get('runs', run.id);
+      await step('done', { ok: true, note: 'no reply needed' });
+      await store.update('runs', run.id, { state: 'done' });
+      return await store.get('runs', run.id);
     }
     const threadParticipants = [event.from, ...(event.participants || [])].filter(Boolean);
     const draft = await draftReply(config, {
@@ -75,21 +76,21 @@ export async function runEvent({ store, audit, config, services, event }) {
       senderEmail: event.from,
       senderName: event.fromName,
       subject: event.subject,
-      tzOffsetMin: config.tzOffsetMinutes,
+      tzOffsetMin: config.tzOffsetMinutes
     });
-    step('draft', { ok: true, generator: draft.generator });
+    await step('draft', { ok: true, generator: draft.generator });
 
     // 4. Verify against live data.
     const freshBusy = mergeBusy(await getBusyRanges(services, event));
     const isDemo = config.mode() === 'demo';
     const verification = verifyDraft({
       draft, extraction, busy: freshBusy, threadParticipants, freeSlots,
-      busyLabel: isDemo ? 'sample busy data' : 'your live calendar',
+      busyLabel: isDemo ? 'sample busy data' : 'your live calendar'
     });
-    step('verify', { ok: verification.ok, checks: verification.checks });
+    await step('verify', { ok: verification.ok, checks: verification.checks });
 
     // 5. Policy.
-    const delegations = store.findOne('delegations', (d) => d.userId === event.userId)?.levels || {};
+    const delegations = (await store.findOne('delegations', (d) => d.userId === event.userId))?.levels || {};
     const actionType = 'draft.create';
     const decision = decide({
       actionType,
@@ -97,18 +98,18 @@ export async function runEvent({ store, audit, config, services, event }) {
       sendEnabled: config.sendEnabled,
       demo: isDemo,
       payload: { to: draft.to },
-      allowedRecipients: threadParticipants,
+      allowedRecipients: threadParticipants
     });
-    step('policy', { ok: decision.verdict !== 'blocked', verdict: decision.verdict, reasons: decision.reasons });
+    await step('policy', { ok: decision.verdict !== 'blocked', verdict: decision.verdict, reasons: decision.reasons });
 
     if (decision.verdict === 'blocked') {
-      store.update('runs', run.id, { state: 'blocked', policy: decision });
-      audit.append(event.userId, 'action.blocked', { runId: run.id, reasons: decision.reasons });
-      return store.get('runs', run.id);
+      await store.update('runs', run.id, { state: 'blocked', policy: decision });
+      await audit.append(event.userId, 'action.blocked', { runId: run.id, reasons: decision.reasons });
+      return await store.get('runs', run.id);
     }
 
     // 6. Approval card.
-    const [card] = store.insertOnce('approvals', { runId: run.id }, {
+    const [card] = await store.insertOnce('approvals', { runId: run.id }, {
       id: randomId('appr-'),
       runId: run.id,
       userId: event.userId,
@@ -119,7 +120,7 @@ export async function runEvent({ store, audit, config, services, event }) {
         summary: extraction.summary,
         deadline: extraction.deadline,
         requestedAction: extraction.requestedAction,
-        injectionSuspected: extraction.injectionSuspected,
+        injectionSuspected: extraction.injectionSuspected
       },
       verification,
       policy: decision,
@@ -128,82 +129,102 @@ export async function runEvent({ store, audit, config, services, event }) {
       sourceEvent: {
         id: event.id, from: event.from, subject: event.subject,
         date: event.date, snippet: (event.snippet || '').slice(0, 300),
-        demo: Boolean(event.demo),
+        demo: Boolean(event.demo)
       },
-      createdAt: new Date().toISOString(),
+      createdAt: new Date().toISOString()
     });
 
     if (decision.verdict === 'auto') {
       await executeApproval({ store, audit, config, services, cardId: card.id, approvedBy: 'auto-L3' });
     } else {
-      store.update('runs', run.id, { state: 'approval_pending', approvalId: card.id });
+      await store.update('runs', run.id, { state: 'approval_pending', approvalId: card.id });
     }
-    return store.get('runs', run.id);
+    return await store.get('runs', run.id);
   } catch (err) {
-    store.update('runs', run.id, { state: 'failed', error: String(err.message || err) });
-    audit.append(event.userId, 'run.failed', { runId: run.id, error: String(err.message || err).slice(0, 200) });
-    return store.get('runs', run.id);
+    await store.update('runs', run.id, { state: 'failed', error: String(err.message || err) });
+    await audit.append(event.userId, 'run.failed', { runId: run.id, error: String(err.message || err).slice(0, 200) });
+    return await store.get('runs', run.id);
   }
 }
 
 // Approve (or auto-execute) a card: creates a Gmail draft in live mode, or
 // records the exact payload in demo mode. Idempotent by approval id.
 export async function executeApproval({ store, audit, config, services, cardId, approvedBy, editedDraft }) {
-  const card = store.get('approvals', cardId);
-  if (!card) throw new Error('approval not found');
-  if (approvedBy !== card.userId && approvedBy !== 'auto-L3') throw new Error('approval owner mismatch');
-  if (card.status === 'rejected') throw new Error('approval was rejected');
-  if (config.mode() === 'live' && !store.findOne('connections', c => c.userId === card.userId && c.status === 'active')) throw new Error('Live approval requires an active Google connection');
-  if (card.status === 'executed') return card;
-
-  const draft = editedDraft || card.draft;
-  const [action, created] = store.insertOnce('actions', { idempotencyKey: `approve:${card.id}` }, {
-    id: randomId('act-'),
-    approvalId: card.id,
-    runId: card.runId,
-    userId: card.userId,
-    tool: card.actionType,
-    payload: draft,
-    idempotencyKey: `approve:${card.id}`,
-    status: 'queued',
-    approvedBy,
-    createdAt: new Date().toISOString(),
+  // Persist the claim before contacting Google. A repeated or interrupted call
+  // must never issue a second external draft write without reconciliation.
+  const claim = await store.mutate(async tx => {
+    const card = await tx.get('approvals', cardId);
+    if (!card) throw new Error('approval not found');
+    if (approvedBy !== card.userId && approvedBy !== 'auto-L3') throw new Error('approval owner mismatch');
+    if (card.status === 'rejected') throw new Error('approval was rejected');
+    if (config.mode() === 'live' && !(await tx.findOne('connections', c => c.userId === card.userId && c.status === 'active'))) throw new Error('Live approval requires an active Google connection');
+    if (card.status === 'executed') return { card, claimed: false };
+    const previous = await tx.findOne('actions', a => a.idempotencyKey === `approve:${card.id}`);
+    if (previous || !['pending', 'approved_auto'].includes(card.status)) throw new Error('Action already claimed. Check Gmail before retrying; automatic retry is disabled.');
+    if (card.actionType !== 'draft.create') throw new Error('Unsupported action');
+    const draft = editedDraft || card.draft;
+    const action = await tx.insert('actions', {
+      id: randomId('act-'), approvalId: card.id, runId: card.runId,
+      userId: card.userId, tool: card.actionType, payload: draft,
+      idempotencyKey: `approve:${card.id}`, status: 'executing', approvedBy,
+      createdAt: new Date().toISOString()
+    });
+    await tx.update('approvals', card.id, { status: 'executing' });
+    await new AuditLog(tx)._append(card.userId, 'action.claimed', { approvalId: card.id, actionId: action.id });
+    return { card, action, draft, claimed: true };
   });
-  if (!created && action.status !== 'queued') return card;
-
-  if (card.actionType === 'draft.create') {
+  if (!claim.claimed) return claim.card;
+  const { card, action, draft } = claim;
+  try {
+    let result;
     if (config.mode() === 'live') {
       if (!services.createDraft) throw new Error('Live draft service unavailable');
-      const result = await services.createDraft(card.userId, draft, store.get('events', store.get('runs', card.runId)?.eventId));
-      store.update('actions', action.id, { status: 'done', result: { draftId: result?.id || null } });
-      audit.append(card.userId, 'gmail.draft.created', { approvalId: card.id, draftId: result?.id || null });
+      const event = await store.get('events', (await store.get('runs', card.runId))?.eventId);
+      const external = await services.createDraft(card.userId, draft, event);
+      if (!external?.id) throw new Error('Google did not confirm a draft identifier');
+      result = { draftId: external.id };
     } else {
-      store.update('actions', action.id, {
-        status: 'done',
-        result: { demo: true, note: 'demo mode: draft payload recorded, nothing sent to Google' },
-      });
-      audit.append(card.userId, 'demo.draft.recorded', { approvalId: card.id, to: draft.to });
+      result = { demo: true, note: 'demo mode: draft payload recorded, nothing sent to Google' };
     }
+    return await store.mutate(async tx => {
+      await tx.update('actions', action.id, { status: 'done', result });
+      const updated = await tx.update('approvals', card.id, { status: 'executed', executedAt: new Date().toISOString(), approvedBy, draft });
+      await tx.update('runs', card.runId, { state: 'done' });
+      await new AuditLog(tx)._append(card.userId, result.demo ? 'demo.draft.recorded' : 'gmail.draft.created', { approvalId: card.id, draftId: result.draftId || null });
+      return updated;
+    });
+  } catch (err) {
+    // Even a timeout may mean Google accepted the write. Retain the payload
+    // and claim, surface uncertainty, and never retry this action automatically.
+    await store.mutate(async tx => {
+      await tx.update('actions', action.id, { status: 'uncertain', error: String(err.message || err).slice(0, 200) });
+      await tx.update('approvals', card.id, { status: 'uncertain' });
+      await new AuditLog(tx)._append(card.userId, 'action.uncertain', { actionId: action.id, approvalId: card.id });
+    });
+    throw new Error('Draft result is uncertain. Check Gmail before any retry. Automatic retry is disabled.');
   }
+}
 
-  const updated = store.update('approvals', card.id, {
-    status: 'executed',
-    executedAt: new Date().toISOString(),
-    approvedBy,
-    draft,
+export async function recoverInterruptedActions({ store }) {
+  return store.mutate(async tx => {
+    const interrupted = await tx.find('actions', a => ['executing', 'queued'].includes(a.status));
+    for (const action of interrupted) {
+      await tx.update('actions', action.id, { status: 'uncertain', error: 'Process restarted before external result was confirmed' });
+      await tx.update('approvals', action.approvalId, { status: 'uncertain' });
+      await new AuditLog(tx)._append(action.userId, 'action.recovery_required', { actionId: action.id, approvalId: action.approvalId });
+    }
+    return interrupted.length;
   });
-  store.update('runs', card.runId, { state: 'done' });
-  return updated;
 }
 
 // Resume interrupted runs after a restart.
 export async function resumeRuns({ store, audit, config, services }) {
-  const stuck = store.find('runs', (r) => !['done', 'failed', 'blocked', 'approval_pending'].includes(r.state));
+  const stuck = await store.find('runs', (r) => !['done', 'failed', 'blocked', 'approval_pending'].includes(r.state));
   for (const run of stuck) {
-    const event = store.get('events', run.eventId);
-    if (!event) { store.update('runs', run.id, { state: 'failed', error: 'event missing on resume' }); continue; }
-    store.remove('runs', (r) => r.id === run.id);
-    audit.append(run.userId, 'run.resumed', { runId: run.id });
+    const event = await store.get('events', run.eventId);
+    if (!event) {await store.update('runs', run.id, { state: 'failed', error: 'event missing on resume' });continue;}
+    await store.remove('runs', (r) => r.id === run.id);
+    await audit.append(run.userId, 'run.resumed', { runId: run.id });
     await runEvent({ store, audit, config, services, event });
   }
   return stuck.length;

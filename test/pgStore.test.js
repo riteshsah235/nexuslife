@@ -61,3 +61,59 @@ test('database data and wrapped user key survive closing and reopening the store
   await db1.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('concurrent audit appends keep a single continuous hash chain', async () => {
+  const { AuditLog } = await import('../src/audit.js');
+  const audit = new AuditLog(store);
+  await Promise.all(Array.from({ length: 16 }, (_, i) => audit.append('owner', 'test.concurrent', { i })));
+  assert.deepEqual(await audit.verify(), { ok: true, count: 16 });
+});
+
+test('a failed multi-document transaction rolls back every write', async () => {
+  await assert.rejects(() => store.mutate(async tx => {
+    await tx.insert('rollback', { id: 'must-not-exist' });
+    await tx.update('users', 'u1', { label: 'must-not-persist' });
+    throw new Error('forced transaction failure');
+  }), /forced/);
+  assert.equal(await store.get('rollback', 'must-not-exist'), null);
+  assert.equal((await store.get('users', 'u1')).label, undefined);
+});
+
+test('parallel approval requests cannot create two external drafts', async () => {
+  const { executeApproval } = await import('../src/orchestrator.js');
+  const { AuditLog } = await import('../src/audit.js');
+  const audit = new AuditLog(store);
+  await store.insert('connections', { id: 'active-owner', userId: 'owner', status: 'active' });
+  await store.insert('approvals', { id: 'claim-once', runId: 'run-once', userId: 'owner', status: 'pending', actionType: 'draft.create', draft: { to: ['sample@example.org'], bodyText: 'Test payload' } });
+  let calls = 0;
+  const args = { store, audit, config: { mode: () => 'live' }, cardId: 'claim-once', approvedBy: 'owner', services: { createDraft: async () => { calls++; await new Promise(r => setTimeout(r, 20)); return { id: 'google-draft-1' }; } } };
+  const results = await Promise.allSettled([executeApproval(args), executeApproval(args)]);
+  assert.equal(calls, 1);
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+  assert.equal((await store.get('approvals', 'claim-once')).status, 'executed');
+  assert.equal((await audit.verify()).ok, true);
+});
+
+test('an uncertain Google result is recorded and never automatically retried', async () => {
+  const { executeApproval } = await import('../src/orchestrator.js');
+  const { AuditLog } = await import('../src/audit.js');
+  const audit = new AuditLog(store);
+  await store.insert('approvals', { id: 'uncertain-once', runId: 'uncertain-run', userId: 'owner', status: 'pending', actionType: 'draft.create', draft: { to: ['sample@example.org'], bodyText: 'Test payload' } });
+  let calls = 0;
+  const args = { store, audit, config: { mode: () => 'live' }, cardId: 'uncertain-once', approvedBy: 'owner', services: { createDraft: async () => { calls++; throw new Error('network timeout'); } } };
+  await assert.rejects(() => executeApproval(args), /uncertain/);
+  await assert.rejects(() => executeApproval(args), /already claimed/);
+  assert.equal(calls, 1);
+  assert.equal((await store.get('approvals', 'uncertain-once')).status, 'uncertain');
+  assert.equal((await store.findOne('actions', a => a.approvalId === 'uncertain-once')).status, 'uncertain');
+});
+
+test('restart recovery quarantines in-flight writes for manual reconciliation', async () => {
+  const { recoverInterruptedActions } = await import('../src/orchestrator.js');
+  await store.insert('approvals', { id: 'interrupted', userId: 'owner', status: 'executing' });
+  await store.insert('actions', { id: 'interrupted-action', approvalId: 'interrupted', userId: 'owner', status: 'executing' });
+  assert.equal(await recoverInterruptedActions({ store }), 1);
+  assert.equal((await store.get('actions', 'interrupted-action')).status, 'uncertain');
+  assert.equal((await store.get('approvals', 'interrupted')).status, 'uncertain');
+  assert.equal(await recoverInterruptedActions({ store }), 0);
+});
