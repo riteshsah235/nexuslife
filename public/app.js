@@ -124,7 +124,7 @@ $('#logout').addEventListener('click', async () => {
 async function loadApprovals() {
   if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut();
   const [{ approvals }, { events }] = await Promise.all([api('/api/approvals'), api('/api/events')]);
-  if (state.status?.mode === 'live' && !state.status.connection) {
+  if (state.status?.mode === 'live' && !state.status.connection && !approvals.length) {
     $('#metric-pending').textContent = '0'; $('#metric-processed').textContent = String(events.length);
     $('#pending-count').textContent = '';
     $('#approval-list').innerHTML = `<div class="empty"><strong>Welcome to your private workspace.</strong><p>Signing in does not grant inbox access. You can save preferences in Memory now.</p><p class="hint">${state.status.gmailConnectionAllowed ? 'Connect Gmail separately if you want this trial to read your inbox. Google will show its testing warning; review read-only access before continuing.' : 'Gmail connection is limited to the approved private trial account. Broader Gmail access needs a separate Google release review.'}</p>${state.status.gmailConnectionAllowed ? '<a class="primary login-link" href="/api/integrations/google/start">Connect Gmail read-only</a>' : ''}</div>`;
@@ -139,7 +139,7 @@ async function loadApprovals() {
     list.innerHTML = state.status.mode === 'live' ? '<div class="empty"><strong>Your review queue is clear.</strong><p>Sync your connected inbox to check for new messages. Nothing is sent.</p></div>' : '<div class="empty"><strong>A clearer next step starts here.</strong><p>Run the sample inbox. No real account is touched.</p></div>';
     return;
   }
-  list.innerHTML = approvals.map(cardHtml).join('');
+  list.innerHTML = (state.status.mode === 'live' && !state.status.connection ? '<div class="empty"><strong>Gmail is disconnected.</strong><p>Your saved review cards remain available below. Sync is paused. Reconnecting is optional and requires fresh consent from Settings.</p></div>' : '') + approvals.map(cardHtml).join('');
   list.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', () => approve(b.dataset.approve)));
   list.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => rejectCard(b.dataset.reject)));
   list.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
