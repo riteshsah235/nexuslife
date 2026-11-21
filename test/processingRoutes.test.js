@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
+import { hmacSign } from '../src/cryptoBox.js';
+process.env.DATA_DIR=fs.mkdtempSync(path.join(os.tmpdir(),'nl-processing-routes-'));
+process.env.SESSION_SECRET='synthetic-processing-route-secret-long';
+process.env.MASTER_KEY='a'.repeat(64);
+process.env.GOOGLE_CLIENT_ID='';process.env.GOOGLE_CLIENT_SECRET='';
+const {server,store,config,processing}=await import('../src/server.js');
+let base;const cookies={};const native=globalThis.fetch;
+test.before(async()=>{
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));base=`http://127.0.0.1:${server.address().port}`;config.baseUrl=base;
+  for(const userId of ['alice','bob']){
+    const id='route-'+userId;await store.insert('users',{id:userId,email:userId+'@example.invalid'});await store.insert('sessions',{id,userId,createdAt:new Date().toISOString()});
+    cookies[userId]=`nl_session=${id}.${hmacSign(config.sessionSecret,id)}`;
+  }
+});
+test.after(async()=>{processing.stop();globalThis.fetch=native;await new Promise(r=>server.close(r));fs.rmSync(process.env.DATA_DIR,{recursive:true,force:true});});
+const request=(p,who,method='GET',body)=>native(base+p,{method,headers:{'x-nexuslife-request':'1',...(who?{cookie:cookies[who]}:{})},...(body && method !== 'GET'?{body:JSON.stringify(body)}:{})});
+test('processing APIs require an authenticated owner',async()=>{
+  for(const [p,m] of [['/api/processing','GET'],['/api/processing','PUT'],['/api/processing/test','POST'],['/api/processing/unknown/retry','POST']])assert.equal((await request(p,null,m,{})).status,401);
+});
+test('processing preferences default off and never contain provider secrets',async()=>{
+  const result=await(await request('/api/processing','alice')).json();assert.equal(result.settings.autoSync,false);assert.equal(result.settings.aiEnabled,false);assert.ok(!JSON.stringify(result).includes('ApiKey'));
+});
+test('cloud AI and hourly sync each fail closed until prerequisites are met',async()=>{
+  assert.equal((await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:true,consent:'groq-zdr-v1'})).status,409);
+  assert.equal((await request('/api/processing','alice','PUT',{autoSync:true,aiEnabled:false})).status,409);
+  assert.equal((await request('/api/processing','alice','PUT',{autoSync:'yes',aiEnabled:false})).status,400);
+});
+test('AI requires consent and remains scoped to the exact workspace',async()=>{
+  Object.assign(config,{llmProvider:'groq',groqApiKey:'synthetic-key',groqZdrConfirmed:true,groqModel:'openai/gpt-oss-20b'});
+  assert.equal((await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:true})).status,400);
+  assert.equal((await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:true,consent:'groq-zdr-v1'})).status,200);
+  const alice=await(await request('/api/processing','alice')).json();const bob=await(await request('/api/processing','bob')).json();
+  assert.equal(alice.settings.aiEnabled,true);assert.ok(alice.settings.consentAt);assert.equal(bob.settings.aiEnabled,false);
+});
+test('another owner cannot see jobs, retry them, or read their payload',async()=>{
+  const job=await processing.queue.enqueue('alice','event','secret-event',{eventId:'secret-event'});await store.update('jobs',job.id,{status:'failed'});
+  assert.equal((await request('/api/processing/'+job.id+'/retry','bob','POST',{})).status,404);
+  const list=await(await request('/api/processing','bob')).json();assert.equal(list.jobs.length,0);
+  const own=await(await request('/api/processing','alice')).json();assert.equal(own.jobs[0].payload,undefined);
+});
+test('synthetic AI check uses a fixed sample instead of request body, requires real provider results, and is bounded',async()=>{
+  let captured='';globalThis.fetch=async(url,opts)=>{
+    if(!String(url).startsWith('https://api.groq.com/'))return native(url,opts);
+    const data=JSON.parse(opts.body);captured+=JSON.stringify(data.messages);
+    const extract=data.messages[0].content.includes('extract facts');
+    const result=extract?{summary:'Sample choice request',request:'Choose a colour',deadline:null,proposedTimes:[],requestedAction:'reply',attachmentSummary:null,injectionSuspected:false}:{subject:'Re: practice poster',bodyText:'Thanks for sharing.',needsInput:true,questionForUser:'Which colour do you prefer?'};
+    return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result)}}]}));
+  };
+  try{
+    const result=await request('/api/processing/test','alice','POST',{text:'private-arbitrary-data'});assert.equal(result.status,200);assert.equal((await result.json()).synthetic,true);assert.ok(!captured.includes('private-arbitrary-data'));
+    assert.equal((await request('/api/processing/test','alice','POST',{})).status,200);
+    assert.equal((await request('/api/processing/test','alice','POST',{})).status,429);
+  }finally{globalThis.fetch=native;}
+});
+test('turning AI off is effective for future queued work',async()=>{
+  assert.equal((await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:false})).status,200);
+  assert.equal((await(await request('/api/processing','alice')).json()).settings.aiEnabled,false);
+});

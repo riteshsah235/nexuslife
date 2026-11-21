@@ -147,7 +147,7 @@ $('#ingest').addEventListener('click', async () => {
     const result = state.status.mode === 'live'
       ? await api('/api/sync', { method: 'POST', body: '{}' })
       : await api('/api/demo/ingest', { method: 'POST', body: '{}' });
-    toast(state.status.mode === 'live' ? `Synced ${result.synced} new message(s)` : `Ingested ${result.ingested} sample message(s)`);
+    toast(state.status.mode === 'live' ? 'Inbox sync queued. Check Activity for progress.' : `Ingested ${result.ingested} sample message(s)`);
     await loadStatus();
     await loadApprovals();
   } catch (err) { toast(err.message); }
@@ -200,6 +200,8 @@ async function loadApprovals() {
 function cardHtml(a) {
   const v = a.verification || { checks: [] };
   const flags = [];
+  flags.push(a.draft?.generator === 'groq' ? '<span class="flag info">AI suggestion · Groq. Review carefully.</span>' : '<span class="flag info">Template reply · not AI-generated</span>');
+  if (a.draft?.needsInput) flags.push('<span class="flag warn">Needs your input before use</span>');
   if (a.sourceEvent?.demo) flags.push('<span class="flag info">sample data</span>');
   if (a.extractionSummary?.injectionSuspected) flags.push('<span class="flag bad">injection suspected - treated as data</span>');
   if (a.extractionSummary?.deadline) flags.push(`<span class="flag warn">deadline ${esc(new Date(a.extractionSummary.deadline).toLocaleDateString())}</span>`);
@@ -219,6 +221,7 @@ function cardHtml(a) {
       <dt>Summary</dt><dd>${esc(a.extractionSummary?.summary || '')}</dd>
       ${conflicts ? `<dt>Conflict</dt><dd>${conflicts}</dd>` : ''}
       ${slots ? `<dt>Free slots</dt><dd>${slots}</dd>` : ''}
+      ${a.draft?.needsInput ? `<dt>Your decision</dt><dd>${esc(a.draft.questionForUser)}</dd>` : ''}
       <dt>Policy</dt><dd>${esc((a.policy?.reasons || []).join('; '))}</dd>
     </dl>
     <details class="checks-disclosure"><summary>${v.checks.filter(c => c.ok).length} of ${v.checks.length} checks passed. View details</summary><ul class="checks">${checks}</ul></details>
@@ -262,7 +265,14 @@ async function rejectCard(id) {
 
 // ---------- activity ----------
 async function loadActivity() {
-  const [{ runs }, { events }] = await Promise.all([api('/api/runs'), api('/api/events')]);
+  const [{ runs }, { events }, work] = await Promise.all([api('/api/runs'), api('/api/events'), api('/api/processing')]);
+  $('#job-list').innerHTML = `<div class="card"><h3>Background work</h3><p class="hint">${esc(work.schedule)}</p><button class="ghost" id="refresh-jobs">Refresh status</button>${work.jobs.length ? `<div class="table-wrap"><table><tr><th>Work</th><th>Status</th><th>Attempts</th><th>Detail</th></tr>${work.jobs.map(j => `<tr><td>${esc(j.kind)}</td><td>${esc(j.status)}</td><td>${esc(j.attempts)}</td><td>${esc(j.error || (j.finishedAt ? fmtTime(j.finishedAt) : fmtTime(j.availableAt)))} ${j.status === 'failed' ? `<button class="ghost" data-retry-job="${esc(j.id)}">Retry</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="hint">No queued work yet.</p>'}</div>`;
+  $('#refresh-jobs').addEventListener('click', () => loadTab());
+  document.querySelectorAll('[data-retry-job]').forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await api('/api/processing/' + encodeURIComponent(b.dataset.retryJob) + '/retry', { method: 'POST', body: '{}' }); await loadActivity(); }
+    catch (err) { toast(err.message); b.disabled = false; }
+  }));
   $('#run-list').innerHTML = runs.length ? `<table><tr><th>Run</th><th>State</th><th>Steps</th><th>Started</th></tr>${runs.map((r) => `<tr>
     <td class="mono">${esc(r.id.slice(0, 14))}...</td>
     <td>${esc(r.state)}</td>
@@ -325,7 +335,24 @@ async function loadSettings() {
     <div><strong>${esc(actionNames[type] || type)}</strong></div>
     <select data-del="${esc(type)}">${LEVEL_OPTIONS.map((l) => `<option value="${l}" ${l === level ? 'selected' : ''}>${LEVEL_LABEL[l]}</option>`).join('')}</select>
   </div>`).join('');
-  $('#delegation-list').innerHTML = rows + '<div style="margin-top:12px"><button class="primary" id="save-del">Save autonomy levels</button></div>';
+  $('#delegation-list').innerHTML = '<div id="processing-controls"></div>' + rows + '<div style="margin-top:12px"><button class="primary" id="save-del">Save autonomy levels</button></div>';
+  const work = await api('/api/processing');
+  $('#processing-controls').innerHTML = `<div class="card"><h3>AI and background processing</h3><p class="hint">${esc(work.schedule)}</p><p class="hint">${esc(work.limit)}</p><label class="row"><input id="auto-sync" type="checkbox" ${work.settings.autoSync ? 'checked' : ''} ${!meta.connection ? 'disabled' : ''}> Check Gmail read-only hourly while awake</label><p class="hint">Cloud AI sends selected message text and drafting facts to Groq in the US. Email addresses, links and common secrets are redacted first, but this is not full anonymisation. Groq Zero Data Retention must be enabled. No AI tools or automatic sending.</p><p class="hint">${work.inferenceAvailable ? 'Provider ready: Groq / ' + esc(work.model) : 'AI is off: private provider setup is not complete. Rules and templates remain available.'}</p><label class="row"><input id="ai-enabled" type="checkbox" ${work.settings.aiEnabled ? 'checked' : ''} ${!work.inferenceAvailable ? 'disabled' : ''}> I agree to this Groq processing for this workspace</label><p class="hint"><a href="https://console.groq.com/docs/your-data" target="_blank" rel="noopener noreferrer">Groq data policy</a>. Turning AI off stops future queued messages from using cloud AI. A request already sent cannot be recalled. Switching on does not reprocess existing review cards.</p><button class="primary" id="save-processing">Save processing settings</button><h4>Try AI without your inbox</h4><p class="hint">A fixed sample message only. No Gmail access or saved review cards are changed. Up to two checks per account daily.</p><button class="ghost" id="test-ai" ${work.inferenceAvailable ? '' : 'disabled'}>Run sample AI check</button><div id="ai-test-result" role="status" aria-live="polite"></div></div><h3 class="subhead">Autonomy boundaries</h3>`;
+  $('#test-ai').addEventListener('click', async () => {
+    const button = $('#test-ai'); button.disabled = true; $('#ai-test-result').textContent = 'Checking with Groq using a synthetic message...';
+    try {
+      const result = await api('/api/processing/test', { method: 'POST', body: '{}' });
+      $('#ai-test-result').innerHTML = `<p class="hint">Real ${esc(result.provider)} inference completed. No inbox message was used.</p><dl class="kv"><dt>Sample summary</dt><dd>${esc(result.summary)}</dd><dt>Reply suggestion</dt><dd class="prewrap">${esc(result.draft.bodyText)}</dd>${result.draft.needsInput ? `<dt>Question for you</dt><dd>${esc(result.draft.questionForUser)}</dd>` : ''}</dl>`;
+    } catch (err) { $('#ai-test-result').textContent = err.message; }
+    finally { button.disabled = false; }
+  });
+  $('#save-processing').addEventListener('click', async () => {
+    const button = $('#save-processing'); button.disabled = true;
+    try {
+      await api('/api/processing', { method: 'PUT', body: JSON.stringify({ autoSync: $('#auto-sync').checked, aiEnabled: $('#ai-enabled').checked, consent: 'groq-zdr-v1' }) });
+      toast('Processing settings saved. Nothing will be sent to Gmail.'); await loadStatus(); await loadSettings();
+    } catch (err) { toast(err.message); button.disabled = false; }
+  });
   document.querySelectorAll('[data-del]').forEach((sel) => sel.addEventListener('change', () => { levels[sel.dataset.del] = sel.value; }));
   $('#save-del').addEventListener('click', async () => {
     try {

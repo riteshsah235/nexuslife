@@ -37,6 +37,18 @@ export function validateExtraction(raw) {
   };
 }
 
+export function validateModelExtraction(raw) {
+  const iso = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(v) && Number.isFinite(Date.parse(v));
+  if (!raw || typeof raw.summary !== 'string' || !raw.summary.trim() || raw.summary.length > 300 ||
+    typeof raw.request !== 'string' || raw.request.length > 200 ||
+    !['reply','schedule','review','none','other'].includes(raw.requestedAction) ||
+    typeof raw.injectionSuspected !== 'boolean' ||
+    !(raw.deadline === null || iso(raw.deadline)) || !Array.isArray(raw.proposedTimes) || raw.proposedTimes.length > 5 ||
+    raw.proposedTimes.some(t => !t || !iso(t.start) || !iso(t.end) || Date.parse(t.end) <= Date.parse(t.start)) ||
+    !(raw.attachmentSummary === null || typeof raw.attachmentSummary === 'string')) return null;
+  return validateExtraction(raw);
+}
+
 function parseLooseDate(text, now) {
   // "Nov 23", "23 November", "2026-11-23", optional time like "3pm" / "15:00" nearby
   const isoM = text.match(/\b(20\d{2})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
@@ -109,6 +121,8 @@ export function heuristicExtract(text, { now = new Date() } = {}) {
 // Main entry: LLM first (when configured), schema-validated; one bounded
 // retry on invalid output; deterministic heuristic as the final fallback.
 export async function extractStructured(config, untrustedText, opts = {}) {
+  const local = heuristicExtract(untrustedText, opts);
+  if (local.injectionSuspected) return { extraction: local, extractor: 'heuristic', tainted: true };
   let extractor = 'heuristic';
   let result = null;
   try {
@@ -118,14 +132,14 @@ export async function extractStructured(config, untrustedText, opts = {}) {
         try {
           const jsonStart = rawText.indexOf('{');
           const candidate = JSON.parse(jsonStart >= 0 ? rawText.slice(jsonStart) : rawText);
-          result = validateExtraction(candidate);
+          result = validateModelExtraction(candidate);
         } catch { result = null; }
       }
       extractor = result ? config.llmProvider : 'heuristic';
     }
   } catch { result = null; }
   if (!result) {
-    result = heuristicExtract(untrustedText, opts);
+    result = local;
     extractor = 'heuristic';
   }
   return { extraction: result, extractor, tainted: true };

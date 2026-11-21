@@ -36,11 +36,10 @@ export function loadConfig(env = process.env) {
     sendEnabled,
 
     llmProvider: (env.LLM_PROVIDER || 'heuristic').toLowerCase(),
-    anthropicApiKey: env.ANTHROPIC_API_KEY || '',
-    anthropicModel: env.ANTHROPIC_MODEL || 'claude-haiku-4-5',
-    openaiApiKey: env.OPENAI_API_KEY || '',
-    openaiModel: env.OPENAI_MODEL || 'gpt-4.1-mini',
-    openaiBaseUrl: env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
+    groqApiKey: env.GROQ_API_KEY || '',
+    groqModel: env.GROQ_MODEL || 'openai/gpt-oss-20b',
+    groqZdrConfirmed: bool(env.GROQ_ZDR_CONFIRMED, false),
+    inferenceApproved: false, // a per-workspace decision, never a global implicit grant
 
     undoWindowMinutes: int(env.UNDO_WINDOW_MINUTES, 10),
     tzOffsetMinutes: int(env.TZ_OFFSET_MINUTES, 330),

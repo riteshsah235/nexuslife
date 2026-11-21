@@ -12,12 +12,18 @@ import { connectPgStore } from './pgStore.js';
 import { safeEqual, readCookie, validWriteRequest, validOAuthState, validateLiveConfig, verifyGoogleIdToken } from './security.js';
 import { CryptoBox, hmacSign } from './cryptoBox.js';
 import { AuditLog } from './audit.js';
-import { runEvent, resumeRuns, executeApproval, recoverInterruptedActions } from './orchestrator.js';
+import { runEvent, executeApproval, recoverInterruptedActions } from './orchestrator.js';
 import { demoEvents, demoBusy } from './demoData.js';
 import * as oauth from './google/oauth.js';
 import * as gmail from './google/gmail.js';
 import * as calendar from './google/calendar.js';
 import { authenticateFirebase } from './firebaseAuth.js';
+
+import { createProcessing } from './processing.js';
+import { inferenceReady } from './llm/provider.js';
+
+import { extractStructured } from './reader.js';
+import { draftReply } from './drafter.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -143,7 +149,10 @@ async function syncGmail(userId) {
   let synced = 0;
   for (const id of ids) {
     const existing = (await store.findBy('events', { userId, externalId: id }))[0];
-    if (existing) continue; // idempotent: one run per message id
+    if (existing) {
+      if (existing.status !== 'processed') await processing.queue.enqueue(userId, 'event', existing.id, { eventId: existing.id });
+      continue;
+    }
     const msg = await gmail.getMessage(token, id);
     const fromMatch = msg.from.match(/^(.*?)\s*<([^>]+)>$/);
     const [event, created] = await store.insertOnce('events', { userId, externalId: msg.id }, {
@@ -163,13 +172,15 @@ async function syncGmail(userId) {
       receivedAt: new Date().toISOString(),
       status: 'new'
     });
-    if (!created) continue;
+    if (!created) { await processing.queue.enqueue(userId, 'event', event.id, { eventId: event.id }); continue; }
     await audit.append(userId, 'gmail.message.ingested', { externalId: msg.id, subject: (msg.subject || '').slice(0, 120) });
-    await runEvent({ store, audit, config, services, event });
+    await processing.queue.enqueue(userId, 'event', event.id, { eventId: event.id });
     synced += 1;
   }
   return { synced };
 }
+
+const processing = createProcessing({ store, audit, config, services, syncGmail });
 
 // ---------- routes ----------
 
@@ -199,7 +210,9 @@ route('GET', '/api/status', async (req, res) => {
     sendEnabled: config.sendEnabled,
     draftsEnabled: config.enableDrafts,
     calendarEnabled: config.enableCalendar,
-    llmProvider: config.anthropicApiKey || config.openaiApiKey ? config.llmProvider : 'heuristic',
+    llmProvider: userId && (await processing.settings(userId)).aiEnabled && inferenceReady(config) ? 'groq' : 'heuristic',
+    inferenceAvailable: inferenceReady(config),
+    backgroundMode: 'awake-only',
     undoWindowMinutes: config.undoWindowMinutes,
     audit: userId ? { count: (await store.findBy('audit', { userId })).length } : null,
     warnings: [
@@ -351,11 +364,64 @@ route('POST', '/api/demo/ingest', async (req, res) => {
 route('POST', '/api/sync', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
   if (config.mode() !== 'live') return json(res, 400, { error: 'live sync needs Google OAuth; use /api/demo/ingest in demo mode' });
-  try {
-    json(res, 200, { ok: true, ...(await syncGmail(session.userId)) });
-  } catch (err) {
-    json(res, 502, { error: String(err.message || err) });
-  }
+  if (!(await store.findBy('connections', { userId: session.userId, status: 'active' })).length) return json(res, 400, { error: 'Connect Gmail before syncing' });
+  const job = await processing.queue.enqueue(session.userId, 'sync', 'manual');
+  processing.kick();
+  json(res, 202, { ok: true, queued: true, jobId: job.id });
+});
+
+route('GET', '/api/processing', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const prefs = await processing.settings(session.userId);
+  const jobs = (await store.findBy('jobs', { userId: session.userId })).slice(-50).reverse()
+    .map(({ id, kind, status, attempts, createdAt, startedAt, finishedAt, availableAt, error, result }) => ({ id, kind, status, attempts, createdAt, startedAt, finishedAt, availableAt, error, result }));
+  json(res, 200, { settings: prefs, jobs, inferenceAvailable: inferenceReady(config),
+    inferenceProvider: 'Groq', model: config.groqModel,
+    limit: 'Up to 40 AI-processed messages daily across this private beta. Falls back to labelled rules/templates on limits or errors.',
+    schedule: 'Hourly while the server is awake. Free hosting sleeps when idle; due work catches up on wake. Not continuous monitoring.' });
+});
+route('PUT', '/api/processing', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const body = await readBody(req);
+  if (typeof body.autoSync !== 'boolean' || typeof body.aiEnabled !== 'boolean') return json(res, 400, { error: 'Both switches must be true or false' });
+  if (body.aiEnabled && !inferenceReady(config)) return json(res, 409, { error: 'Private AI is not configured. No data was sent.' });
+  if (body.autoSync && !(await store.findBy('connections', { userId: session.userId, status: 'active' })).length) return json(res, 409, { error: 'Connect Gmail read-only before enabling hourly checks' });
+  const old = await processing.settings(session.userId);
+  if (body.aiEnabled && !old.aiEnabled && body.consent !== 'groq-zdr-v1') return json(res, 400, { error: 'Confirm the Groq privacy notice before enabling AI' });
+  const settings = await processing.save(session.userId, { autoSync: body.autoSync, aiEnabled: body.aiEnabled,
+    ...(body.aiEnabled && !old.aiEnabled ? { consentVersion: 'groq-zdr-v1', consentAt: new Date().toISOString() } : {}) });
+  processing.kick();
+  json(res, 200, { ok: true, settings });
+});
+// Fixed synthetic example only, never accepts arbitrary text or reads an inbox.
+route('POST', '/api/processing/test', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  if (!inferenceReady(config)) return json(res, 409, { error: 'Private AI is not configured' });
+  const reserved = await store.mutate(async tx => {
+    const day = new Date().toISOString().slice(0,10);
+    const keys = ['ai-test-global-' + day, 'ai-test-' + session.userId + '-' + day];
+    const counts = await Promise.all(keys.map(id => tx.get('budgets', id)));
+    if ((counts[0]?.count || 0) >= 10 || (counts[1]?.count || 0) >= 2) return false;
+    for (let n = 0; n < keys.length; n++) {
+      if (counts[n]) await tx.update('budgets', keys[n], { count: counts[n].count + 1 });
+      else await tx.insert('budgets', { id: keys[n], count: 1 });
+    }
+    return true;
+  });
+  if (!reserved) return json(res, 429, { error: 'Sample AI check limit reached for today' });
+  const scoped = { ...config, inferenceApproved: true };
+  const { extraction, extractor } = await extractStructured(scoped, 'Synthetic example only: Could you confirm which of the two sample colour options you prefer for the practice poster?');
+  const draft = await draftReply(scoped, { extraction, conflicts: [], freeSlots: [], senderEmail: 'sample@example.invalid', senderName: 'Sample Sender', subject: 'Practice poster', userName: '' });
+  if (extractor !== 'groq' || draft.generator !== 'groq') return json(res, 503, { error: 'AI check did not complete. Rules/templates are still available. Try later.' });
+  await audit.append(session.userId, 'inference.synthetic_test', { provider: 'groq', model: config.groqModel });
+  json(res, 200, { ok: true, synthetic: true, provider: 'groq', model: config.groqModel, summary: extraction.summary, draft });
+});
+route('POST', '/api/processing/:id/retry', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const job = await processing.queue.retry(session.userId, req.params.id);
+  if (!job) return json(res, 404, { error: 'Failed work not found in this workspace' });
+  processing.kick();
+  json(res, 202, { ok: true });
 });
 
 route('GET', '/api/approvals', async (req, res) => {
@@ -487,6 +553,8 @@ route('POST', '/api/killswitch', async (req, res) => {
     const dek = await userDek(userId);
     try { providerRevoked = await oauth.revokeToken(box.decrypt(dek, conn.encRefreshToken)); } catch { providerRevoked = false; }
   }
+  await processing.save(userId, { autoSync: false, aiEnabled: false });
+  await processing.queue.cancel(userId);
   await store.remove('connections', (c) => c.userId === userId);
   await store.remove('actions', (a) => a.userId === userId && a.status === 'queued');
   await store.remove('oauthStates', state => state.userId === userId);
@@ -559,8 +627,14 @@ const server = http.createServer(async (req, res) => {
 
 async function boot() {
   await recoverInterruptedActions({ store });
-  const resumed = await resumeRuns({ store, audit, config, services });
-  if (resumed) console.log(`[nexuslife] resumed ${resumed} interrupted run(s)`);
+  // Existing pipeline work without a job is recovered into the same durable queue.
+  for (const event of await store.all('events')) {
+    const run = (await store.findBy('runs', { eventId: event.id, userId: event.userId }))[0];
+    if (!run || !['done','failed','blocked','approval_pending'].includes(run.state)) {
+      await processing.queue.enqueue(event.userId, 'event', event.id, { eventId: event.id });
+    }
+  }
+  processing.start();
   server.requestTimeout = 30000;
   server.headersTimeout = 15000;
   server.listen(config.port, () => {
@@ -572,4 +646,4 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   boot();
 }
 
-export { server, store, audit, config, services, boot };
+export { server, store, audit, config, services, processing, boot };

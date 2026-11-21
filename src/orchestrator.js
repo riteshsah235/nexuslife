@@ -44,6 +44,12 @@ export async function runEvent({ store, audit, config, services, event }) {
     await step('extract', { ok: true, extractor, injectionSuspected: extraction.injectionSuspected });
     await store.update('events', event.id, { extraction });
 
+    if (extraction.injectionSuspected) {
+      await store.update('runs', run.id, { state: 'blocked' });
+      await audit.append(event.userId, 'run.quarantined', { runId: run.id, eventId: event.id });
+      return await store.get('runs', run.id);
+    }
+
     // 2. Calendar: conflicts for sender-proposed times + alternative slots.
     const isDemo = config.mode() === 'demo';
     const calendarAvailable = isDemo || config.enableCalendar !== false;
@@ -78,6 +84,7 @@ export async function runEvent({ store, audit, config, services, event }) {
       senderEmail: event.from,
       senderName: event.fromName,
       subject: event.subject,
+      userName: (await store.get('users', event.userId))?.name || '',
       tzOffsetMin: config.tzOffsetMinutes
     });
     await step('draft', { ok: true, generator: draft.generator });

@@ -25,6 +25,8 @@ export async function draftReply(config, { extraction, conflicts, freeSlots, sen
     originalSubject: subject || '',
     senderName: senderName || null,
     summary: extraction.summary,
+    theirRequest: extraction.request,
+    requestedAction: extraction.requestedAction,
     theirDeadline: extraction.deadline,
     conflictingProposedTime: conflicts.length ? conflicts[0].start : null,
     alternativeSlots: freeSlots.map((s) => fmtSlot(s.start, tzOffsetMin)),
@@ -37,8 +39,8 @@ export async function draftReply(config, { extraction, conflicts, freeSlots, sen
     if (raw) {
       const jsonStart = raw.indexOf('{');
       const parsed = JSON.parse(jsonStart >= 0 ? raw.slice(jsonStart) : raw);
-      if (parsed && typeof parsed.bodyText === 'string') {
-        draft = { subject: String(parsed.subject || '').slice(0, 200), bodyText: parsed.bodyText.slice(0, 4000), generator: config.llmProvider };
+      if (parsed && typeof parsed.bodyText === 'string' && parsed.bodyText.trim() && parsed.bodyText.length <= 4000 && typeof parsed.subject === 'string' && parsed.subject.length <= 200 && typeof parsed.needsInput === 'boolean' && (!parsed.needsInput || (typeof parsed.questionForUser === 'string' && parsed.questionForUser.trim()))) {
+        draft = { subject: parsed.subject, bodyText: parsed.bodyText, generator: config.llmProvider, needsInput: parsed.needsInput, questionForUser: parsed.needsInput ? parsed.questionForUser.slice(0,300) : null };
       }
     }
   } catch { draft = null; }
@@ -62,5 +64,7 @@ export async function draftReply(config, { extraction, conflicts, freeSlots, sen
     subject: draft.subject,
     bodyText: draft.bodyText,
     generator: draft.generator,
+    needsInput: Boolean(draft.needsInput),
+    questionForUser: draft.questionForUser || null,
   };
 }

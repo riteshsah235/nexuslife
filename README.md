@@ -11,13 +11,33 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 - Google identity sign-in using a signed, verified identity token, PKCE, browser-bound state and nonce checks. Account login requests name and verified email only.
 - A separate private workspace for each Google subject, server-side sessions, sign-out and a separate per-user encryption key. A typed email address alone is never accepted as proof of ownership.
 - Optional Gmail connection, separate from login. The current hosted Gmail connection remains limited to the approved private trial account.
-- Manual Gmail read-only sync of the newest 10 messages, message deduplication, heuristic extraction and template reply text, review cards and private account preferences.
+- Queued Gmail read-only sync of the newest 10 messages, message deduplication, private review cards and account preferences. Optional hourly checks run while the host is awake.
 - Server-side ownership checks on account APIs. PostgreSQL queries scope workspace reads by owner and use indexed JSON lookups.
 - Light/dark theme independent of API loading, saved locally, with accessible labels, system preference fallback and responsive account controls.
 - An append-only hash-chained audit record. Each account can see only its own entries. The account view is not a claim that a partial excerpt independently proves the whole chain.
 - Durable PostgreSQL data with verified TLS, bounded connection pool and query timeouts. Existing working Gmail grants are preserved during identity-only login.
 
-**Not connected in the hosted trial:** Calendar, Gmail draft writing, email sending, paid AI inference, background inbox automation, payments or other integrations. Sending is disabled at startup and the implementation cannot send mail. Reply text stays inside NexusLife. Do not rely on its unverified meeting availability or heuristic extraction without review.
+**Still disconnected:** Calendar, Gmail draft writing, email sending, payments and other integrations. Sending is disabled at startup and there is no mail-send implementation. Reply suggestions stay inside NexusLife. Calendar availability is not checked. No public Google-audience change or identity merging is included.
+
+## AI and background processing
+
+- Optional real Groq inference through `openai/gpt-oss-20b`, for selected message excerpts and reply suggestions. The model has **no tools**. It cannot send, browse, read other messages, add recipients, or run an action.
+- The operator must enable **Global Zero Data Retention** in the actual Groq organization, verify the free plan, and set `GROQ_ZDR_CONFIRMED=true`. This flag is an operator assertion, not a live detector of later Groq setting changes. Never disable the provider's ZDR while this app uses it.
+- Each workspace separately opts in to the Groq disclosure in Settings. New workspaces start with AI and hourly checks off. Processing rechecks that workspace's settings when work starts. Turning AI off affects future requests; it cannot recall a request already sent.
+- Excerpts are bounded to 8,000 characters before inference. Email addresses, URLs, common API keys, long numbers and likely verification codes are redacted. This is **not full anonymisation**. Names and message content may remain. Do not put highly sensitive content into this beta.
+- Extraction output must pass a strict schema. Missing user preferences or decisions appear as a question **for the user**, rather than an invented answer. The reply recipient always comes from the stored original thread, never model output.
+- Simple deterministic injection checks run before inference. Flagged messages are quarantined without a cloud request or draft. This reduces known attacks; it is not proof that all malicious mail is detectable. Remaining model output is always untrusted and needs review.
+- Cards explicitly label Groq AI suggestions versus deterministic template replies. On rate limits, malformed output, timeout or missing consent, rules/templates remain available with the non-AI label. There is no paid fallback or automatic provider switch.
+- The beta reserves at most **40 AI message-processing attempts per UTC day across the deployment**. One queue item is processed per worker tick (about a minute), not an unlimited parallel batch. Free provider token/rate limits can still cause earlier fallback. This app's quota does not override provider limits.
+- A fixed synthetic AI check in Settings verifies real extraction and reply generation without reading Gmail or altering existing cards. It is limited to two checks per workspace and ten per deployment per UTC day. Failed checks count toward these limits.
+
+### Durable read-only jobs
+
+`POST /api/sync` returns **202 Accepted** and a job identifier. It does not mean mail has finished processing. Activity shows queued, running, completed, cancelled and failed work, attempts, and a manual refresh/retry control.
+
+Jobs live in the existing PostgreSQL document store. Transactional claims, five-minute leases, ownership checks, persisted attempts, backoff and a three-attempt ceiling protect restart recovery and concurrency. A stale worker cannot settle another worker's claim. Processing has no write-capable service. Disconnecting Gmail turns off both switches and cancels outstanding claims; an already in-flight request cannot be recalled. Existing cards are not regenerated or overwritten merely by enabling AI.
+
+**Free hosting is not continuous automation.** Render sleeps after 15 minutes without inbound traffic. The worker does not keep the service awake, and no paid cron/worker or external scheduler is provisioned. An enabled hourly check becomes due while the app sleeps and catches up after a normal request wakes the host. Exact-time reminders, 24/7 monitoring, inbox push/history sync, PDF attachment understanding and guaranteed delivery remain out of scope. The connector checks only the newest ten messages in its current query window, so it can miss older mail in busy inboxes.
 
 ## Sign-in versus inbox access
 
@@ -56,7 +76,9 @@ Copy `.env.example` into your deployment's secure environment settings. Do not c
 | `ALLOWED_GOOGLE_EMAIL` | Approved **Gmail connection** account, not an identity-login account filter |
 | `SEND_ENABLED=false` | Must remain false; live startup rejects true |
 | `ENABLE_DRAFTS=false`, `ENABLE_CALENDAR=false` | Remain false in this release |
-| `LLM_PROVIDER=heuristic` | Deterministic trial extraction; no AI service key required |
+| `LLM_PROVIDER=heuristic` | Default deterministic extraction; no external AI |
+| `LLM_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_MODEL` | Optional fixed-endpoint Groq inference; keep key only in the server environment |
+| `GROQ_ZDR_CONFIRMED=true` | Operator confirms actual Groq Global ZDR; per-workspace consent is also required |
 
 The registered Google web-client callback is exactly:
 
@@ -78,6 +100,9 @@ src/store.js          Local synthetic-demo store only
 src/cryptoBox.js      Envelope encryption helpers
 src/audit.js          Hash-chained audit records
 src/orchestrator.js   Policy, extraction, verification and review workflow
+src/workQueue.js      Durable owner-scoped claims, leases, retries and cancellation
+src/processing.js     Read-only handlers, workspace consent and awake-only scheduling
+src/llm/provider.js   Fixed-endpoint, tool-free Groq requests and redaction
 test/                 Unit, HTTP isolation, OAuth fixture and Postgres tests
 ```
 
@@ -91,7 +116,10 @@ test/                 Unit, HTTP isolation, OAuth fixture and Postgres tests
 | GET | `/api/integrations/google/start` | Session-bound optional Gmail consent |
 | GET | `/api/auth/google/callback` | One-time callback verification and safe error redirects |
 | POST | `/api/logout` | Revoke current server-side session |
-| POST | `/api/sync` | Manual read-only inbox pull for signed-in connected account |
+| POST | `/api/sync` | Queue read-only inbox pull, return 202 plus job ID |
+| GET/PUT | `/api/processing` | Owner-scoped jobs, hourly/AI switches and disclosure consent |
+| POST | `/api/processing/:id/retry` | Retry only an owned failed read-only job |
+| POST | `/api/processing/test` | Bounded, fixed synthetic real-AI check; no inbox input |
 | GET | `/api/approvals`, `/api/events`, `/api/runs` | Current user's workspace records |
 | POST | `/api/approvals/:id/approve` | Disabled for Gmail writes in this read-only trial |
 | POST | `/api/approvals/:id/reject` | Reject an owned pending card |
@@ -111,6 +139,8 @@ npm audit --omit=dev
 ```
 
 Tests cover calendar math, policy decisions, reader/injection examples, draft checks, audit hashing, embedded PostgreSQL persistence/rollback, concurrent action claims, session/logout, unauthenticated API denial, cross-tenant access denial, signed Google identity fixtures, OAuth replay/nonce rejection and preservation of an existing Gmail grant during identity login.
+
+Queue tests include actual PostgreSQL transactional claims, persisted restart recovery, stale claims, backoff, owner boundaries, cancellation and hourly opt-in. Inference tests cover consent/ZDR gating, fixed endpoints, redaction, strict schemas, template fallback and recipient preservation. HTTP tests cover private processing controls, synthetic-check limits and cross-tenant jobs.
 
 Synthetic OAuth tests simulate the provider and do not prove Google's current live consent behavior. Hosted acceptance must separately check actual sign-in, selected identity, persisted data and restricted feature flags. Browser acceptance checks cover phone/desktop layouts, both themes, theme persistence and theme operation when the status API fails. A passing test suite or dependency audit is not a security certification.
 
@@ -135,12 +165,17 @@ This is **not** a claim of unlimited users, tested high concurrency, production 
 - Confirm the required login methods and choose a verified-email service if arbitrary-provider email login is required.
 - Complete the applicable Google branding, privacy/domain and data-access review before broad Gmail onboarding. Do not bypass test-user or verification restrictions.
 - Establish terms/privacy disclosures, consent/retention policy, user export/deletion, incident response, abuse handling and backup/restore drills.
-- Add bounded pagination/quotas, distributed rate limits and job queues, load-test a stated traffic target and measure database plans. Current global audit appends serialize transactions; this is a known throughput limit, not a horizontal-scale architecture.
+- Add bounded pagination/quotas, distributed rate limits and job queues, load-test a stated traffic target and measure database plans. Current audit appends and job claims serialize transactions; this is a known throughput limit, not a horizontal-scale architecture.
 - Add observability and secret/key rotation procedures. Message payloads and audit snippets are not all application-level encrypted; per-user envelope encryption currently covers tokens and preferences. Database access remains sensitive.
 - Resolve infrastructure availability. Render explicitly advises against Free instances for production applications. Free web services sleep after 15 idle minutes, take about a minute to wake and have monthly usage limits. Upgrading costs money and has not been authorized. Do not use synthetic traffic to evade sleep.
-- Implement and separately authorize remaining Calendar, Gmail draft, AI and background-work features. The current app never automatically replies or commits calendar plans after sign-in.
+- Separately authorize remaining Calendar and Gmail-write features, broaden the inbox connector beyond the newest-ten query, and choose appropriate infrastructure before promising continuous background work. The current app never automatically replies or commits calendar plans after sign-in.
 
 ## Sources
+
+- Groq data controls: https://console.groq.com/docs/your-data
+- Groq service terms and no-training restriction: https://console.groq.com/docs/legal/services-agreement
+- Groq current models and rate limits: https://console.groq.com/docs/models and https://console.groq.com/docs/rate-limits
+- Free Render sleep limits: https://render.com/docs/free
 
 - Google OpenID Connect: https://developers.google.com/identity/openid-connect
 - Google web-server OAuth: https://developers.google.com/identity/protocols/oauth2/web-server
