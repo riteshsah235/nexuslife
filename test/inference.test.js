@@ -46,10 +46,10 @@ test('real provider-labelled extraction is possible only after validated JSON',a
   try{assert.equal((await extractStructured(ready,'Synthetic example')).extractor,'groq');}finally{globalThis.fetch=old;}
 });
 test('draft recipients are fixed by thread metadata and missing decisions are shown to the user',async()=>{
-  const old=globalThis.fetch;globalThis.fetch=async()=>response({subject:'Re: sample',bodyText:'Thanks for sharing.',needsInput:true,questionForUser:'Which sample option do you prefer?',to:['outsider@example.invalid']});
+  const old=globalThis.fetch;globalThis.fetch=async()=>response({subject:'Re: sample',bodyText:'Which option do you prefer? I will pay for it tomorrow.',needsInput:true,questionForUser:'Which sample option do you prefer?',to:['outsider@example.invalid']});
   try{
     const d=await draftReply(ready,{extraction,conflicts:[],freeSlots:[],senderEmail:'thread@example.invalid',subject:'sample'});
-    assert.equal(d.generator,'groq');assert.equal(d.needsInput,true);assert.deepEqual(d.to,['thread@example.invalid']);assert.ok(d.questionForUser);
+    assert.equal(d.generator,'groq');assert.equal(d.needsInput,true);assert.deepEqual(d.to,['thread@example.invalid']);assert.ok(d.questionForUser);assert.equal(d.bodyText,'Thanks for your message.');assert.ok(!d.bodyText.includes('prefer'));assert.ok(!d.bodyText.includes('pay'));
   }finally{globalThis.fetch=old;}
 });
 test('redaction is bounded and removes common long numbers and known key formats',()=>{

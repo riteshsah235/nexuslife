@@ -40,7 +40,7 @@ export async function draftReply(config, { extraction, conflicts, freeSlots, sen
       const jsonStart = raw.indexOf('{');
       const parsed = JSON.parse(jsonStart >= 0 ? raw.slice(jsonStart) : raw);
       if (parsed && typeof parsed.bodyText === 'string' && parsed.bodyText.trim() && parsed.bodyText.length <= 4000 && typeof parsed.subject === 'string' && parsed.subject.length <= 200 && typeof parsed.needsInput === 'boolean' && (!parsed.needsInput || (typeof parsed.questionForUser === 'string' && parsed.questionForUser.trim()))) {
-        draft = { subject: parsed.subject, bodyText: parsed.bodyText, generator: config.llmProvider, needsInput: parsed.needsInput, questionForUser: parsed.needsInput ? parsed.questionForUser.slice(0,300) : null };
+        draft = { subject: parsed.subject, bodyText: parsed.needsInput ? 'Thanks for your message.' : parsed.bodyText, generator: config.llmProvider, needsInput: parsed.needsInput, questionForUser: parsed.needsInput ? parsed.questionForUser.slice(0,300) : null };
       }
     }
   } catch { draft = null; }
