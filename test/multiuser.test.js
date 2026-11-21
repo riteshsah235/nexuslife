@@ -154,12 +154,16 @@ test('parallel workspace reads stay isolated across active sessions',async()=>{
 });
 test('Gmail consent is optional, scoped and bound to the initiating session',async()=>{
   config.allowedGoogleEmail='bob@example.invalid';
-  const start=await nativeFetch(base+'/api/integrations/google/start',{redirect:'manual',headers:{cookie:cookies.bob}});
+  await store.insert('users',{id:'user-google-bob',email:'bob@example.invalid'});
+  const sid='google_bob_session';
+  await store.insert('sessions',{id:sid,userId:'user-google-bob',createdAt:new Date().toISOString()});
+  const googleCookie=`nl_session=${sid}.${hmacSign(config.sessionSecret,sid)}`;
+  const start=await nativeFetch(base+'/api/integrations/google/start',{redirect:'manual',headers:{cookie:googleCookie}});
   const target=new URL(start.headers.get('location'));
   assert.equal(start.status,302);assert.ok(target.searchParams.get('scope').includes('gmail.readonly'));
   assert.ok(!target.searchParams.get('scope').includes('gmail.compose'));
   const saved=await store.get('oauthStates',target.searchParams.get('state'));
-  assert.equal(saved.userId,'bob');assert.equal(saved.purpose,'connect');
+  assert.equal(saved.userId,'user-google-bob');assert.equal(saved.purpose,'connect');
   const binding=start.headers.get('set-cookie').split(';')[0];
   const callback=await nativeFetch(base+'/api/auth/google/callback?code=not-used&state='+saved.id,{redirect:'manual',headers:{cookie:binding+'; '+cookies.alice}});
   assert.equal(callback.headers.get('location'),'/?auth_error=session_changed');
@@ -171,12 +175,13 @@ test('email login is disabled unless both provider config and switch are present
 });
 test('untrusted email token cannot create users or access an existing Google workspace', async()=> {
   config.emailAuthEnabled = true; config.firebaseProjectId='test-project'; config.firebaseApiKey='synthetic';
+  const before=(await store.findBy('users',{email:'bob@example.invalid'})).length;
   const oldFetch=globalThis.fetch;
   globalThis.fetch=(url,opts)=> String(url).startsWith('https://www.googleapis.com/robot/') ? Promise.resolve(new Response(JSON.stringify({}),{headers:{'content-type':'application/json'}})) : oldFetch(url,opts);
   try {
     const r=await request('/api/auth/email/session',null,{method:'POST',body:JSON.stringify({idToken:'invalid'})});
     assert.equal(r.status,401); assert.equal(r.headers.get('set-cookie'),null);
-    assert.equal((await store.findBy('users',{email:'bob@example.invalid'})).length,1);
+    assert.equal((await store.findBy('users',{email:'bob@example.invalid'})).length,before);
   } finally {globalThis.fetch=oldFetch;config.emailAuthEnabled=false;}
 });
 test('explicit session expiry is enforced before the seven-day default', async()=> {
