@@ -130,7 +130,7 @@ async function loadStatus() {
   steps[2].innerHTML = '<span>03</span> ' + (live && !state.status.draftsEnabled ? 'Prepare reply text in app' : 'Prepare the draft');
   $('#panel-memory > .hint').textContent = live ? 'Memory entries stay in your private workspace and are available after sign-in.' : 'Personal memory entry is unavailable in the shared demo.';
   $('#approvals-hint').textContent = state.status.mode === 'live'
-    ? (state.status.draftsEnabled ? 'Prepared replies with source checks. Review before creating a Gmail draft. Nothing is sent.' : 'Read-only Gmail trial. Reply text stays in this app, not Gmail. Calendar availability is not checked.')
+    ? (state.status.draftsEnabled ? 'Prepared replies with source checks. Review before creating a Gmail draft. Nothing is sent.' : 'Read-only Gmail trial. Reply text stays in this app, not Gmail. Availability is checked only against a calendar file you import in Settings.')
     : 'Explore the workflow with sample mail and calendar data. Approvals record sample drafts only. Nothing goes to Gmail.';
   $('#memory-text').disabled = state.status.mode === 'demo' || !signedIn;
   $('#memory-form button').disabled = state.status.mode === 'demo' || !signedIn;
@@ -354,7 +354,8 @@ async function loadSettings() {
   calCard.innerHTML = `<h3>Calendar availability (from a file)</h3><p class="hint">${esc(cal.note)}</p>` +
     (cal.imported ? `<dl class="kv"><dt>Imported</dt><dd>${esc(when)}</dd><dt>Busy blocks kept</dt><dd>${cal.busyBlocks}</dd><dt>Status</dt><dd>${cal.fresh ? 'Current (valid for 3 days)' : 'Out of date. Re-import before relying on availability'}${cal.complete ? '' : '. Some items could not be read, so checks are flagged incomplete'}</dd></dl>` : '<p class="hint">Nothing imported. Reply suggestions will say availability was not checked.</p>') +
     `<label class="row" for="cal-file"><span>Choose an .ics export</span></label><input id="cal-file" type="file" accept=".ics,text/calendar"><div class="row"><button class="primary" id="cal-import" disabled>Import busy times</button>${cal.imported ? '<button class="ghost danger" id="cal-remove">Remove calendar data</button>' : ''}</div><div id="cal-result" role="status" aria-live="polite" class="hint"></div>`;
-  $('#processing-controls').appendChild(calCard);
+  const subhead = $('#processing-controls').querySelector('.subhead');
+  $('#processing-controls').insertBefore(calCard, subhead);
   $('#cal-file').addEventListener('change', () => { $('#cal-import').disabled = !$('#cal-file').files.length; });
   $('#cal-import').addEventListener('click', async () => {
     const file = $('#cal-file').files[0]; if (!file) return;
