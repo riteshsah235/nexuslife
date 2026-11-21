@@ -55,7 +55,7 @@ async function loadTab() {
 
 function showSignedOut() {
   $('#approval-list').innerHTML = `<div class="empty">${state.status?.googleConfigured
-    ? '<a href="/api/auth/google/start"><button class="primary">Sign in with Google</button></a>'
+    ? '<p>Sign in to your private workspace. No inbox data is shown while signed out.</p><p class="hint">This private trial uses Google testing access. Google may show an unverified-app warning. Only the invited trial account can continue. Access is Gmail read-only, and sending is disabled.</p><a class="primary" style="display:inline-flex;background:var(--green,#7dff8b);color:#172019;padding:14px 20px;border-radius:10px;text-decoration:none;margin-top:8px" href="/api/auth/google/start">Sign in with Google</a>'
     : 'Not signed in.'}</div>`;
 }
 
@@ -69,8 +69,16 @@ async function loadStatus() {
   $('#ingest').innerHTML = state.status.mode === 'live' ? 'Sync inbox <span>↗</span>' : 'Run sample inbox <span>↗</span>';
   $('#demo-notice').classList.toggle('hidden', state.status.mode !== 'demo');
   $('#metric-source').textContent = state.status.mode === 'demo' ? 'sample messages' : 'inbox messages';
-  $('#rail-connection').textContent = state.status.connection ? 'Google connected' : 'Sample workspace';
-  $('#rail-connection-copy').textContent = state.status.connection ? 'Your Google account is connected. Sending stays disabled.' : 'Google is not connected. Only sample data is in use.';
+  const live = state.status.mode === 'live';
+  const signedIn = state.status.signedIn;
+  $('#rail-connection').textContent = state.status.connection ? 'Google connected' : live ? (signedIn ? 'Google not connected' : 'Sign in required') : 'Sample workspace';
+  $('#rail-connection-copy').textContent = state.status.connection ? 'Your Google account is connected. Sending stays disabled.' : live ? 'Your private inbox is hidden until you sign in. No sample data is shown.' : 'Google is not connected. Only sample data is in use.';
+  $('#ingest').disabled = live && !signedIn;
+  $('.metric-word').textContent = live && !state.status.draftsEnabled ? 'Read-only.' : 'Drafts only.';
+  const steps = document.querySelectorAll('.rail-card li');
+  steps[1].innerHTML = '<span>02</span> ' + (live && !state.status.calendarEnabled ? 'Flag unchecked availability' : 'Check the calendar');
+  steps[2].innerHTML = '<span>03</span> ' + (live && !state.status.draftsEnabled ? 'Prepare reply text in app' : 'Prepare the draft');
+  $('#panel-memory > .hint').textContent = live ? 'Memory entries stay in your private workspace and are available after sign-in.' : 'Personal memory entry is unavailable in the shared demo.';
   $('#approvals-hint').textContent = state.status.mode === 'live'
     ? (state.status.draftsEnabled ? 'Prepared replies with source checks. Review before creating a Gmail draft. Nothing is sent.' : 'Read-only Gmail trial. Reply text stays in this app, not Gmail. Calendar availability is not checked.')
     : 'Explore the workflow with sample mail and calendar data. Approvals record sample drafts only. Nothing goes to Gmail.';
