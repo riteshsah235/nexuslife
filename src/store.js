@@ -49,6 +49,8 @@ export class Store {
     return this._load(name).find((d) => d.id === id) || null;
   }
 
+  findBy(name, match) { return this._load(name).filter(d => Object.entries(match).every(([k,v]) => d[k] === v)); }
+
   find(name, predicate) {
     return this._load(name).filter(predicate);
   }

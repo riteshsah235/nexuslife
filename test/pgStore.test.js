@@ -117,3 +117,11 @@ test('restart recovery quarantines in-flight writes for manual reconciliation', 
   assert.equal((await store.get('approvals', 'interrupted')).status, 'uncertain');
   assert.equal(await recoverInterruptedActions({ store }), 0);
 });
+
+test('indexed tenant lookup returns only matching owner and is parameterized',async()=>{
+  await store.insert('tenant-tests',{id:'ta',userId:'tenant-a',value:'private-a'});
+  await store.insert('tenant-tests',{id:'tb',userId:'tenant-b',value:'private-b'});
+  assert.deepEqual((await store.findBy('tenant-tests',{userId:'tenant-a'})).map(d=>d.id),['ta']);
+  assert.deepEqual(await store.findBy('tenant-tests',{userId:"x'; DROP TABLE documents; --"}),[]);
+  assert.equal((await store.get('tenant-tests','tb')).value,'private-b');
+});

@@ -1,7 +1,7 @@
 {
   "name": "nexuslife",
-  "version": "0.1.0",
-  "description": "NexusLife - personal AI operating layer. Private MVP: Gmail + Calendar triage, verified drafts, one-tap approvals.",
+  "version": "0.2.0",
+  "description": "Private multi-user inbox review beta with separate identity login and optional read-only Gmail connection",
   "type": "module",
   "private": true,
   "engines": {

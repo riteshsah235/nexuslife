@@ -44,6 +44,7 @@ export function loadConfig(env = process.env) {
 
     // gmail.compose itself permits sending. Sending remains disabled by
     // application design, not by the absence of gmail.send.
+    identityScopes() { return ['openid', 'email', 'profile']; },
     googleScopes() {
       const scopes = ['openid', 'email', 'profile',
         'https://www.googleapis.com/auth/gmail.readonly'];

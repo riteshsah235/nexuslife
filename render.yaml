@@ -4,7 +4,7 @@ services:
     runtime: node
     region: singapore
     plan: free
-    buildCommand: npm install
+    buildCommand: npm ci
     startCommand: node src/server.js
     healthCheckPath: /health
     envVars:

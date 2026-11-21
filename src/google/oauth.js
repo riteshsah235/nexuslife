@@ -14,14 +14,14 @@ export function newPkce() {
   return { verifier, challenge };
 }
 
-export function authUrl({ config, redirectUri, state, challenge, nonce }) {
+export function authUrl({ config, redirectUri, state, challenge, nonce, purpose = 'connect' }) {
   const params = new URLSearchParams({
     client_id: config.googleClientId,
     redirect_uri: redirectUri,
     response_type: 'code',
-    scope: config.googleScopes().join(' '),
-    access_type: 'offline',
-    prompt: 'consent',
+    scope: (purpose === 'login' ? config.identityScopes() : config.googleScopes()).join(' '),
+    access_type: purpose === 'connect' ? 'offline' : 'online',
+    prompt: purpose === 'connect' ? 'consent' : 'select_account',
     state,
     nonce,
     code_challenge: challenge,
@@ -33,6 +33,7 @@ export function authUrl({ config, redirectUri, state, challenge, nonce }) {
 export async function exchangeCode({ config, code, redirectUri, verifier }) {
   const res = await fetch(TOKEN_ENDPOINT, {
     method: 'POST',
+    signal: AbortSignal.timeout(15000),
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       client_id: config.googleClientId,
@@ -51,6 +52,7 @@ export async function exchangeCode({ config, code, redirectUri, verifier }) {
 export async function refreshAccessToken({ config, refreshToken }) {
   const res = await fetch(TOKEN_ENDPOINT, {
     method: 'POST',
+    signal: AbortSignal.timeout(15000),
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       client_id: config.googleClientId,
@@ -65,7 +67,9 @@ export async function refreshAccessToken({ config, refreshToken }) {
 }
 
 export async function revokeToken(token) {
-  try {
-    await fetch(`${REVOKE_ENDPOINT}?token=${encodeURIComponent(token)}`, { method: 'POST' });
-  } catch { /* best effort */ }
+  const res = await fetch(REVOKE_ENDPOINT, {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token }), signal: AbortSignal.timeout(15000)
+  });
+  return res.ok;
 }

@@ -4,3 +4,7 @@
 
 /* Keep compact connection badges on one line on small screens. */
 .chip { white-space: nowrap; flex-shrink: 0; }
+
+/* Account controls wrap rather than covering the theme switch on phones. */
+.topbar-right{flex-wrap:wrap;justify-content:flex-end}.theme-toggle{flex-shrink:0;display:inline-grid;place-items:center}.topbar{align-items:center}.login-link{display:inline-flex;margin-top:14px;padding:13px 20px;border-radius:10px;background:var(--green);color:#112316;text-decoration:none}.empty .hint{margin:14px auto}.dark .chip.live{color:#aff4b6}.dark .flag.bad{background:#3b2026;color:#ffb1bc}.dark .checks li.fail{color:#ffb1bc}.dark .danger{color:#ffb1bc}
+@media(max-width:760px){.topbar{flex-wrap:wrap}.topbar-right{margin-left:auto;max-width:100%}#logout{padding:8px 12px}.theme-toggle{width:44px;height:44px}.topbar .chip{max-width:100%}}

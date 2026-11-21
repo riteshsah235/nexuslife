@@ -14,7 +14,11 @@ export class PgStore {
     this.query = query;
     this.transaction = transaction;
   }
-  async ensureSchema() { await this.query(SCHEMA_SQL); }
+  async ensureSchema() {
+    await this.query(SCHEMA_SQL);
+    await this.query(`CREATE INDEX IF NOT EXISTS documents_tenant_idx ON documents (collection, (doc->>'userId'))`);
+    await this.query('CREATE INDEX IF NOT EXISTS documents_lookup_idx ON documents USING gin (doc jsonb_path_ops)');
+  }
   async all(name) {
     const { rows } = await this.query('SELECT doc FROM documents WHERE collection = $1 ORDER BY ordinal', [name]);
     return rows.map(r => r.doc);
@@ -22,6 +26,10 @@ export class PgStore {
   async get(name, id) {
     const { rows } = await this.query('SELECT doc FROM documents WHERE collection = $1 AND id = $2', [name, id]);
     return rows[0]?.doc || null;
+  }
+  async findBy(name, match) {
+    const { rows } = await this.query('SELECT doc FROM documents WHERE collection = $1 AND doc @> $2::jsonb ORDER BY ordinal', [name, JSON.stringify(match)]);
+    return rows.map(r => r.doc);
   }
   async find(name, predicate) { return (await this.all(name)).filter(predicate); }
   async findOne(name, predicate) { return (await this.all(name)).find(predicate) || null; }
@@ -74,7 +82,7 @@ export async function connectPgStore(databaseUrl) {
   const parsed = new URL(databaseUrl);
   if (parsed.searchParams.get('sslmode') !== 'verify-full') throw new Error('Database TLS verification required (sslmode=verify-full)');
   const { Pool } = await import('pg');
-  const pool = new Pool({ connectionString: databaseUrl });
+  const pool = new Pool({ connectionString: databaseUrl, max: 5, connectionTimeoutMillis: 10000, idleTimeoutMillis: 30000, statement_timeout: 15000 });
   const query = (sql, params) => pool.query(sql, params);
   const transaction = async work => {
     const client = await pool.connect();

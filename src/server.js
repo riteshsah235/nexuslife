@@ -101,7 +101,7 @@ async function userDek(userId) {
 }
 
 async function liveAccessToken(userId) {
-  const conn = await store.findOne('connections', (c) => c.userId === userId && c.provider === 'google' && c.status === 'active');
+  const conn = (await store.findBy('connections', { userId, provider: 'google', status: 'active' }))[0];
   if (!conn) return null;
   const dek = await userDek(userId);
   const refreshToken = box.decrypt(dek, conn.encRefreshToken);
@@ -136,11 +136,11 @@ const services = {
 
 async function syncGmail(userId) {
   const token = await liveAccessToken(userId);
-  if (!token) return { synced: 0, reason: 'no connection' };
+  if (!token) throw new Error('Connect Gmail before syncing your inbox');
   const ids = await gmail.listMessageIds(token, { maxResults: 10 });
   let synced = 0;
   for (const id of ids) {
-    const existing = await store.findOne('events', (e) => e.userId === userId && e.externalId === id);
+    const existing = (await store.findBy('events', { userId, externalId: id }))[0];
     if (existing) continue; // idempotent: one run per message id
     const msg = await gmail.getMessage(token, id);
     const fromMatch = msg.from.match(/^(.*?)\s*<([^>]+)>$/);
@@ -182,10 +182,14 @@ route('GET', '/health', (req, res) => json(res, 200, { ok: true, mode: config.mo
 
 route('GET', '/api/status', async (req, res) => {
   const userId = await currentUser(req);
-  const conn = userId ? await store.findOne('connections', (c) => c.userId === userId && c.status === 'active') : null;
+  const conn = userId ? (await store.findBy('connections', { userId, status: 'active' }))[0] : null;
+  const user = userId ? await store.get('users', userId) : null;
   json(res, 200, {
     mode: config.mode(),
     signedIn: Boolean(userId),
+    user: user ? { email: user.email, name: user.name } : null,
+    gmailConnectionAllowed: Boolean(user && user.email.toLowerCase() === config.allowedGoogleEmail),
+    releaseStage: 'private-testing',
     demo: config.mode() === 'demo',
     googleConfigured: config.googleConfigured,
     connection: conn ? { provider: conn.provider, email: conn.email, scopes: conn.scopes } : null,
@@ -194,7 +198,7 @@ route('GET', '/api/status', async (req, res) => {
     calendarEnabled: config.enableCalendar,
     llmProvider: config.anthropicApiKey || config.openaiApiKey ? config.llmProvider : 'heuristic',
     undoWindowMinutes: config.undoWindowMinutes,
-    audit: await audit.verify(),
+    audit: userId ? { count: (await store.findBy('audit', { userId })).length } : null,
     warnings: [
     ...(box.ephemeral ? ['MASTER_KEY unset: encrypted data uses an ephemeral key'] : []),
     ...(!config.googleConfigured ? ['Google OAuth not configured: running on bundled sample mail'] : [])]
@@ -202,67 +206,95 @@ route('GET', '/api/status', async (req, res) => {
   });
 });
 
-route('GET', '/api/auth/google/start', async (req, res) => {
-  if (!config.googleConfigured) return json(res, 400, { error: 'Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (see README).' });
+function authRedirect(res, result) {
+  res.writeHead(302, { location: '/?' + new URLSearchParams(result).toString() });
+  res.end();
+}
+
+async function beginGoogle(req, res, purpose) {
+  if (!config.googleConfigured) return json(res, 503, { error: 'Google sign-in is not configured' });
+  const session = await getSession(req);
+  if (purpose === 'connect') {
+    if (!session) return json(res, 401, { error: 'Sign in before connecting Gmail' });
+    const user = await store.get('users', session.userId);
+    if (!user || user.email.toLowerCase() !== config.allowedGoogleEmail) return authRedirect(res, { auth_error: 'gmail_testing_only' });
+  }
   const { verifier, challenge } = oauth.newPkce();
-  const state = crypto.randomBytes(16).toString('base64url');
+  const state = crypto.randomBytes(24).toString('base64url');
   const browserBinding = crypto.randomBytes(32).toString('base64url');
   const nonce = crypto.randomBytes(32).toString('base64url');
-  await store.insert('oauthStates', { id: state, verifier, browserBinding, nonce, createdAt: new Date().toISOString() });
+  await store.insert('oauthStates', { id: state, verifier, browserBinding, nonce, purpose,
+    userId: purpose === 'connect' ? session.userId : null,
+    sessionId: purpose === 'connect' ? session.id : null, createdAt: new Date().toISOString() });
   res.setHeader('set-cookie', `nl_oauth=${browserBinding}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=600${config.nodeEnv === 'production' ? '; Secure' : ''}`);
   const redirectUri = `${config.baseUrl}/api/auth/google/callback`;
-  res.writeHead(302, { location: oauth.authUrl({ config, redirectUri, state, challenge, nonce }) });
+  res.writeHead(302, { location: oauth.authUrl({ config, redirectUri, state, challenge, nonce, purpose }) });
   res.end();
-});
+}
+
+// Account login requests identity only. Reading Gmail is a separate consent.
+route('GET', '/api/auth/google/start', (req, res) => beginGoogle(req, res, 'login'));
+route('GET', '/api/integrations/google/start', (req, res) => beginGoogle(req, res, 'connect'));
 
 route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
-  if (!code || !state) return json(res, 400, { error: 'invalid OAuth callback' });
-  const saved = await store.mutate(async tx => {
+  const saved = state ? await store.mutate(async tx => {
     const candidate = await tx.get('oauthStates', state);
     if (!validOAuthState(candidate, readCookie(req, 'nl_oauth'))) return null;
     await tx.remove('oauthStates', item => item.id === state);
     return candidate;
-  });
-  if (!saved) return json(res, 400, { error: 'invalid OAuth callback' });
+  }) : null;
+  if (!saved) return authRedirect(res, { auth_error: 'expired' });
+  if (url.searchParams.has('error')) return authRedirect(res, { auth_error: 'cancelled' });
+  if (!code || !['login', 'connect'].includes(saved.purpose)) return authRedirect(res, { auth_error: 'expired' });
   try {
+    const current = await getSession(req);
+    if (saved.purpose === 'connect' && (!current || current.id !== saved.sessionId || current.userId !== saved.userId)) return authRedirect(res, { auth_error: 'session_changed' });
     const redirectUri = `${config.baseUrl}/api/auth/google/callback`;
     const tokens = await oauth.exchangeCode({ config, code, redirectUri, verifier: saved.verifier });
-    if (!tokens.refresh_token) {
-      return json(res, 400, { error: 'Google did not return a refresh token. Revoke app access in your Google account and sign in again.' });
-    }
     const keyRes = await fetch('https://www.googleapis.com/oauth2/v3/certs', { signal: AbortSignal.timeout(15000) });
     if (!keyRes.ok) throw new Error('Google identity keys unavailable');
     const { keys } = await keyRes.json();
     const idClaims = verifyGoogleIdToken(tokens.id_token, { clientId: config.googleClientId, nonce: saved.nonce, keys });
-    if (idClaims.email.toLowerCase() !== config.allowedGoogleEmail) return json(res, 403, { error: 'This Google account is not allowed' });
     const userId = 'user-' + idClaims.sub;
+    if (saved.purpose === 'connect') {
+      if (userId !== saved.userId || idClaims.email.toLowerCase() !== config.allowedGoogleEmail) return authRedirect(res, { auth_error: 'account_mismatch' });
+      const granted = (tokens.scope || '').split(' ').filter(Boolean);
+      if (!granted.includes('https://www.googleapis.com/auth/gmail.readonly')) return authRedirect(res, { auth_error: 'gmail_scope_missing' });
+      // Preserve an existing working grant when Google omits refresh_token.
+      const existing = (await store.findBy('connections', { userId, provider: 'google', status: 'active' }))[0];
+      if (!tokens.refresh_token && !existing?.encRefreshToken) return authRedirect(res, { auth_error: 'refresh_missing' });
+    }
     await store.mutate(async tx => {
       const existingUser = await tx.get('users', userId);
       const dek = existingUser ? box.unwrapDek(existingUser.wrappedDek) : box.generateDek();
       await tx.upsertBy('users', { id: userId }, {
-        id: userId, email: idClaims.email || '', name: idClaims.name || '',
-        wrappedDek: box.wrapDek(dek), trustMode: 'A',
-        createdAt: existingUser?.createdAt || new Date().toISOString()
+        id: userId, email: idClaims.email, name: idClaims.name || '', emailVerified: true,
+        wrappedDek: box.wrapDek(dek), trustMode: existingUser?.trustMode || 'A',
+        createdAt: existingUser?.createdAt || new Date().toISOString(), lastLoginAt: new Date().toISOString()
       });
-      await tx.upsertBy('connections', { userId, provider: 'google' }, {
-        id: randomId('conn-'), userId, provider: 'google', email: idClaims.email || '',
-        scopes: (tokens.scope || '').split(' ').filter(Boolean),
-        encRefreshToken: box.encrypt(dek, tokens.refresh_token),
-        encAccessToken: box.encrypt(dek, tokens.access_token),
-        accessTokenExpiresAt: new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString(),
-        status: 'active', createdAt: new Date().toISOString()
-      });
+      if (saved.purpose === 'connect') {
+        const existing = (await tx.findBy('connections', { userId, provider: 'google', status: 'active' }))[0];
+        await tx.upsertBy('connections', { userId, provider: 'google' }, {
+          id: randomId('conn-'), userId, provider: 'google', email: idClaims.email,
+          scopes: (tokens.scope || '').split(' ').filter(Boolean),
+          encRefreshToken: tokens.refresh_token ? box.encrypt(dek, tokens.refresh_token) : existing.encRefreshToken,
+          encAccessToken: box.encrypt(dek, tokens.access_token),
+          accessTokenExpiresAt: new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString(),
+          status: 'active', createdAt: existing?.createdAt || new Date().toISOString()
+        });
+      }
       const { defaultDelegations } = await import('./policy.js');
       await tx.insertOnce('delegations', { userId }, { id: randomId('del-'), userId, levels: defaultDelegations() });
-      await new AuditLog(tx)._append(userId, 'google.connected', { email: idClaims.email || '', scopes: tokens.scope || '' });
+      await new AuditLog(tx)._append(userId, saved.purpose === 'connect' ? 'google.connected' : 'account.signed_in', { email: idClaims.email });
     });
+    if (current) await store.remove('sessions', item => item.id === current.id);
     await setSession(res, userId);
-    res.writeHead(302, { location: '/' });
-    res.end();
-  } catch (err) {
-    json(res, 500, { error: String(err.message || err) });
+    authRedirect(res, { auth: saved.purpose === 'connect' ? 'gmail_connected' : 'signed_in' });
+  } catch {
+    // Never expose provider internals, tokens or database errors in the browser.
+    authRedirect(res, { auth_error: 'failed' });
   }
 });
 
@@ -302,7 +334,7 @@ route('POST', '/api/sync', async (req, res) => {
 
 route('GET', '/api/approvals', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
-  const cards = (await store.find('approvals', (a) => a.userId === session.userId)).
+  const cards = (await store.findBy('approvals', { userId: session.userId })).
   sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   json(res, 200, { approvals: cards });
 });
@@ -341,7 +373,7 @@ route('POST', '/api/approvals/:id/reject', async (req, res) => {
 
 route('GET', '/api/events', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
-  const events = (await store.find('events', (e) => e.userId === session.userId)).
+  const events = (await store.findBy('events', { userId: session.userId })).
   map(({ bodyText, ...e }) => ({ ...e, hasBody: Boolean(bodyText) })).
   sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
   json(res, 200, { events });
@@ -349,20 +381,20 @@ route('GET', '/api/events', async (req, res) => {
 
 route('GET', '/api/runs', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
-  const runs = (await store.find('runs', (r) => r.userId === session.userId)).
+  const runs = (await store.findBy('runs', { userId: session.userId })).
   sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   json(res, 200, { runs });
 });
 
 route('GET', '/api/audit', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
-  const entries = (await store.all('audit')).filter((a) => a.userId === session.userId || a.userId === 'system');
-  json(res, 200, { verification: await audit.verify(), entries: entries.slice(-200).reverse() });
+  const entries = await store.findBy('audit', { userId: session.userId });
+  json(res, 200, { verification: { scope: 'workspace', count: entries.length, note: 'Only your workspace entries are shown. Full-chain verification is an operator check.' }, entries: entries.slice(-200).reverse() });
 });
 
 route('GET', '/api/delegations', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
-  const del = await store.findOne('delegations', (d) => d.userId === session.userId);
+  const del = (await store.findBy('delegations', { userId: session.userId }))[0];
   json(res, 200, { levels: del ? del.levels : {} });
 });
 
@@ -386,7 +418,7 @@ route('PUT', '/api/delegations', async (req, res) => {
 route('GET', '/api/memories', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
   const dek = await userDek(session.userId);
-  const memories = (await store.find('memories', (m) => m.userId === session.userId)).map((m) => ({
+  const memories = (await store.findBy('memories', { userId: session.userId })).map((m) => ({
     ...m,
     text: dek ? box.decrypt(dek, m.encText) : m.encText,
     encText: undefined
@@ -423,16 +455,17 @@ route('DELETE', '/api/memories/:id', async (req, res) => {
 route('POST', '/api/killswitch', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
   const userId = session.userId;
-  const conn = await store.findOne('connections', (c) => c.userId === userId && c.status === 'active');
+  const conn = (await store.findBy('connections', { userId, status: 'active' }))[0];
+  let providerRevoked = !conn;
   if (conn) {
     const dek = await userDek(userId);
-    try {await oauth.revokeToken(box.decrypt(dek, conn.encRefreshToken));} catch {/* best effort */}
+    try { providerRevoked = await oauth.revokeToken(box.decrypt(dek, conn.encRefreshToken)); } catch { providerRevoked = false; }
   }
   await store.remove('connections', (c) => c.userId === userId);
   await store.remove('actions', (a) => a.userId === userId && a.status === 'queued');
-  await store.remove('oauthStates', () => true);
-  await audit.append(userId, 'killswitch.activated', { revokedConnection: Boolean(conn) });
-  json(res, 200, { ok: true, note: 'Google tokens revoked, connection removed, queued actions cancelled. Audit trail preserved.' });
+  await store.remove('oauthStates', state => state.userId === userId);
+  await audit.append(userId, 'killswitch.activated', { removedConnection: Boolean(conn), providerRevoked });
+  json(res, 200, { ok: true, providerRevoked, note: 'Local connection removed and queued actions cancelled. Audit trail preserved.' });
 });
 
 route('POST', '/api/logout', async (req, res) => {
@@ -452,13 +485,34 @@ function serveStatic(req, res, pathname) {
     res.writeHead(404, { 'content-type': 'text/plain' });
     return res.end('not found');
   }
-  res.writeHead(200, { 'content-type': MIME[path.extname(full)] || 'application/octet-stream' });
+  res.writeHead(200, {
+    'content-type': MIME[path.extname(full)] || 'application/octet-stream',
+    'cache-control': 'no-cache',
+    'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+    'x-frame-options': 'DENY', 'permissions-policy': 'camera=(), microphone=(), geolocation=()'
+  });
   fs.createReadStream(full).pipe(res);
 }
 
+const requestBuckets = new Map();
+function limited(req, category, maximum, windowMs = 60000) {
+  const cookie = readCookie(req, 'nl_session');
+  const [id, sig] = cookie.split('.');
+  const identity = id && sig && safeEqual(hmacSign(config.sessionSecret, id), sig) ? id : req.socket.remoteAddress;
+  const key = category + ':' + identity;
+  const now = Date.now();
+  let bucket = requestBuckets.get(key);
+  if (!bucket || now >= bucket.reset) { bucket = { count: 0, reset: now + windowMs }; requestBuckets.set(key, bucket); }
+  if (requestBuckets.size > 10000) { for (const [k,b] of requestBuckets) if (now >= b.reset) requestBuckets.delete(k); }
+  return ++bucket.count > maximum;
+}
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, config.baseUrl);
   const pathname = url.pathname;
+  if ((pathname.endsWith('/start') && limited(req, 'auth', 20)) || (pathname.startsWith('/api/') && limited(req, 'api', 240))) {
+    res.setHeader('retry-after', '60'); return json(res, 429, { error: 'Too many requests. Wait a minute and retry.' });
+  }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !validWriteRequest(req, config.baseUrl)) {
     return json(res, 403, { error: 'Same-origin application request required' });
   }
@@ -469,7 +523,7 @@ const server = http.createServer(async (req, res) => {
       try {
         return await r.handler(req, res, req.params, url);
       } catch (err) {
-        return json(res, 500, { error: String(err.message || err) });
+        return json(res, 500, { error: 'The request could not be completed. Please try again.' });
       }
     }
   }
@@ -481,6 +535,8 @@ async function boot() {
   await recoverInterruptedActions({ store });
   const resumed = await resumeRuns({ store, audit, config, services });
   if (resumed) console.log(`[nexuslife] resumed ${resumed} interrupted run(s)`);
+  server.requestTimeout = 30000;
+  server.headersTimeout = 15000;
   server.listen(config.port, () => {
     console.log(`[nexuslife] ${config.mode()} mode on http://localhost:${config.port}`);
   });

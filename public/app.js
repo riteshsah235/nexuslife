@@ -55,7 +55,7 @@ async function loadTab() {
 
 function showSignedOut() {
   $('#approval-list').innerHTML = `<div class="empty">${state.status?.googleConfigured
-    ? '<p>Sign in to your private workspace. No inbox data is shown while signed out.</p><p class="hint">This private trial uses Google testing access. Google may show an unverified-app warning. Only the invited trial account can continue. Access is Gmail read-only, and sending is disabled.</p><a class="primary" style="display:inline-flex;background:var(--green,#7dff8b);color:#172019;padding:14px 20px;border-radius:10px;text-decoration:none;margin-top:8px" href="/api/auth/google/start">Sign in with Google</a>'
+    ? '<p>Your account. Your private workspace.</p><p class="hint">Sign in with your Google account to create or open your workspace. Login requests your verified name and email only, not your inbox. This deployment is in private Google testing. Gmail access is a separate optional connection.</p><a class="primary" style="display:inline-flex;background:var(--green,#7dff8b);color:#172019;padding:14px 20px;border-radius:10px;text-decoration:none;margin-top:8px" href="/api/auth/google/start">Sign in with Google</a>'
     : 'Not signed in.'}</div>`;
 }
 
@@ -65,15 +65,16 @@ async function loadStatus() {
   const chip = $('#mode-chip');
   if (state.status.mode === 'live') { chip.textContent = 'LIVE'; chip.className = 'chip live'; }
   else { chip.textContent = 'DEMO - sample mail'; chip.className = 'chip demo'; }
-  $('#user-chip').textContent = state.status.mode === 'live' && state.status.signedIn ? (state.status.connection?.email || 'Signed in') : '';
+  $('#user-chip').textContent = state.status.mode === 'live' && state.status.signedIn ? (state.status.user?.email || state.status.connection?.email || 'Signed in') : '';
   $('#ingest').innerHTML = state.status.mode === 'live' ? 'Sync inbox <span>↗</span>' : 'Run sample inbox <span>↗</span>';
   $('#demo-notice').classList.toggle('hidden', state.status.mode !== 'demo');
   $('#metric-source').textContent = state.status.mode === 'demo' ? 'sample messages' : 'inbox messages';
   const live = state.status.mode === 'live';
   const signedIn = state.status.signedIn;
   $('#rail-connection').textContent = state.status.connection ? 'Google connected' : live ? (signedIn ? 'Google not connected' : 'Sign in required') : 'Sample workspace';
-  $('#rail-connection-copy').textContent = state.status.connection ? 'Your Google account is connected. Sending stays disabled.' : live ? 'Your private inbox is hidden until you sign in. No sample data is shown.' : 'Google is not connected. Only sample data is in use.';
-  $('#ingest').disabled = live && !signedIn;
+  $('#rail-connection-copy').textContent = state.status.connection ? 'Your Google account is connected. Sending stays disabled.' : live ? (signedIn ? 'Your account is ready. Gmail access is optional and separate from login.' : 'Your private workspace is hidden until you sign in. No sample data is shown.') : 'Google is not connected. Only sample data is in use.';
+  $('#ingest').disabled = live && (!signedIn || !state.status.connection);
+  $('#logout').classList.toggle('hidden', !live || !signedIn);
   $('.metric-word').textContent = live && !state.status.draftsEnabled ? 'Read-only.' : 'Drafts only.';
   const steps = document.querySelectorAll('.rail-card li');
   steps[1].innerHTML = '<span>02</span> ' + (live && !state.status.calendarEnabled ? 'Flag unchecked availability' : 'Check the calendar');
@@ -82,11 +83,11 @@ async function loadStatus() {
   $('#approvals-hint').textContent = state.status.mode === 'live'
     ? (state.status.draftsEnabled ? 'Prepared replies with source checks. Review before creating a Gmail draft. Nothing is sent.' : 'Read-only Gmail trial. Reply text stays in this app, not Gmail. Calendar availability is not checked.')
     : 'Explore the workflow with sample mail and calendar data. Approvals record sample drafts only. Nothing goes to Gmail.';
-  $('#memory-text').disabled = state.status.mode === 'demo';
-  $('#memory-form button').disabled = state.status.mode === 'demo';
+  $('#memory-text').disabled = state.status.mode === 'demo' || !signedIn;
+  $('#memory-form button').disabled = state.status.mode === 'demo' || !signedIn;
   if (state.status.mode === 'demo') $('#memory-text').placeholder = 'Personal memory entry is disabled in this shared demo';
   $('#send-state').textContent = state.status.sendEnabled ? 'enabled' : 'disabled';
-  $('#killswitch').style.display = state.status.connection ? '' : 'none';
+  $('#killswitch').classList.toggle('hidden', !state.status.connection);
 }
 
 $('#ingest').addEventListener('click', async () => {
@@ -107,23 +108,35 @@ $('#ingest').addEventListener('click', async () => {
 $('#killswitch').addEventListener('click', async () => {
   if (!confirm('Revoke Google access, remove the connection and cancel all queued actions? The audit trail is preserved.')) return;
   try {
-    await api('/api/killswitch', { method: 'POST', body: '{}' });
-    toast('Kill switch activated. Google access revoked.');
+    const result = await api('/api/killswitch', { method: 'POST', body: '{}' });
+    toast(result.providerRevoked ? 'Gmail access revoked. Connection removed.' : 'Local connection removed. Check Google Account connections to confirm provider access is revoked.');
     await loadStatus();
     await loadTab();
   } catch (err) { toast(err.message); }
 });
 
+$('#logout').addEventListener('click', async () => {
+  try { await api('/api/logout', { method: 'POST', body: '{}' }); location.assign('/'); }
+  catch (err) { toast(err.message); }
+});
+
 // ---------- approvals ----------
 async function loadApprovals() {
+  if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut();
   const [{ approvals }, { events }] = await Promise.all([api('/api/approvals'), api('/api/events')]);
+  if (state.status?.mode === 'live' && !state.status.connection) {
+    $('#metric-pending').textContent = '0'; $('#metric-processed').textContent = String(events.length);
+    $('#pending-count').textContent = '';
+    $('#approval-list').innerHTML = `<div class="empty"><strong>Welcome to your private workspace.</strong><p>Signing in does not grant inbox access. You can save preferences in Memory now.</p><p class="hint">${state.status.gmailConnectionAllowed ? 'Connect Gmail separately if you want this trial to read your inbox. Google will show its testing warning; review read-only access before continuing.' : 'Gmail connection is limited to the approved private trial account. Broader Gmail access needs a separate Google release review.'}</p>${state.status.gmailConnectionAllowed ? '<a class="primary login-link" href="/api/integrations/google/start">Connect Gmail read-only</a>' : ''}</div>`;
+    return;
+  }
   const pending = approvals.filter((a) => a.status === 'pending');
   $('#pending-count').textContent = pending.length || '';
   $('#metric-pending').textContent = pending.length;
   $('#metric-processed').textContent = events.length;
   const list = $('#approval-list');
   if (!approvals.length) {
-    list.innerHTML = '<div class="empty"><span class="empty-mark" aria-hidden="true">✳</span><strong>A clearer next step starts here.</strong><p>Run the sample inbox to see messages become reviewable drafts.<br>No real account is touched.</p></div>';
+    list.innerHTML = state.status.mode === 'live' ? '<div class="empty"><strong>Your review queue is clear.</strong><p>Sync your connected inbox to check for new messages. Nothing is sent.</p></div>' : '<div class="empty"><strong>A clearer next step starts here.</strong><p>Run the sample inbox. No real account is touched.</p></div>';
     return;
   }
   list.innerHTML = approvals.map(cardHtml).join('');
@@ -218,8 +231,8 @@ async function loadActivity() {
 async function loadAudit() {
   const { verification, entries } = await api('/api/audit');
   const chip = $('#audit-status');
-  chip.textContent = verification.ok ? `chain intact (${verification.count})` : `BROKEN at #${verification.brokenAt}`;
-  chip.className = `chip ${verification.ok ? 'ok' : 'bad'}`;
+  chip.textContent = verification.scope === 'workspace' ? `${verification.count} private entries` : verification.ok ? `chain intact (${verification.count})` : 'Verification unavailable';
+  chip.className = 'chip';
   $('#audit-list').innerHTML = entries.length ? `<table><tr><th>#</th><th>Type</th><th>At</th><th>Hash</th></tr>${entries.map((e) => `<tr>
     <td>${e.seq}</td><td>${esc(e.type)}</td><td>${esc(fmtTime(e.at))}</td>
     <td class="mono">${esc(e.hash.slice(0, 16))}...</td>
@@ -274,27 +287,23 @@ async function loadSettings() {
   const conn = meta.connection;
   $('#connection-info').innerHTML = conn
     ? `<div class="card"><div class="kv"><dt>Provider</dt><dd>Google</dd><dt>Account</dt><dd>${esc(conn.email)}</dd><dt>Scopes</dt><dd class="mono">${esc(conn.scopes.join(' '))}</dd></div></div>`
-    : `<div class="empty">${meta.googleConfigured ? 'Not connected. <a href="/api/auth/google/start">Sign in with Google</a>' : 'Not connected. This is a shared sample workspace. Private Google access stays disabled until durable storage and account setup are ready.'}</div>`;
+    : `<div class="empty">${meta.googleConfigured ? (meta.gmailConnectionAllowed ? 'Not connected. <a href="/api/integrations/google/start">Connect Gmail read-only</a>. Google testing restrictions apply.' : 'Gmail is not connected. Your workspace is private; Gmail access is currently limited to the approved trial account.') : 'Not connected. This is a shared sample workspace. Private Google access stays disabled until durable storage and account setup are ready.'}</div>`;
 }
 
-// Presentation preferences never contain account or workspace data.
-try { document.body.classList.toggle('dark', localStorage.getItem('nexuslife-theme') === 'dark'); } catch {}
-function syncThemeButton() {
-  $('#theme-toggle').setAttribute('aria-label', document.body.classList.contains('dark') ? 'Switch to light theme' : 'Switch to dark theme');
-}
-syncThemeButton();
-$('#theme-toggle').addEventListener('click', () => {
-  document.body.classList.toggle('dark'); syncThemeButton();
-  try { localStorage.setItem('nexuslife-theme', document.body.classList.contains('dark') ? 'dark' : 'light'); } catch {}
-});
 document.querySelectorAll('[data-open-settings]').forEach(b => b.addEventListener('click', () => document.querySelector('[data-tab=settings]').click()));
 // ---------- boot ----------
 (async () => {
-  await loadStatus();
+  try { await loadStatus(); }
+  catch { $('#approval-list').innerHTML = '<div class="empty"><strong>Workspace temporarily unavailable.</strong><p>Refresh to retry. Theme controls still work.</p></div>'; return; }
+  const params = new URLSearchParams(location.search);
+  const errors = { expired: 'Sign-in expired. Please start again.', cancelled: 'Google sign-in was cancelled. No new access was granted.', session_changed: 'Your session changed. Start Gmail connection again.', account_mismatch: 'Use the same account you signed in with.', gmail_testing_only: 'Gmail connection is limited to the private trial account.', gmail_scope_missing: 'Gmail read-only permission was not granted.', refresh_missing: 'Google did not provide offline access. The existing connection has not been removed.', failed: 'Sign-in could not finish. Please try again.' };
+  if (params.has('auth_error')) toast(errors[params.get('auth_error')] || errors.failed);
+  else if (params.has('auth')) toast(params.get('auth') === 'gmail_connected' ? 'Gmail connected. Sending stays disabled.' : 'Signed in to your private workspace.');
+  if (params.has('auth') || params.has('auth_error')) history.replaceState({}, '', '/');
   if (state.status.signedIn) await loadApprovals();
   else if (state.status.mode === 'demo') {
     try { await api('/api/demo/start', { method: 'POST', body: '{}' }); await loadStatus(); await loadApprovals(); }
     catch { showSignedOut(); }
   } else showSignedOut();
-  setInterval(() => { if (state.tab === 'approvals') loadApprovals().catch(() => {}); }, 20000);
+  setInterval(() => { if (state.tab === 'approvals' && state.status?.signedIn && !document.hidden) loadApprovals().catch(() => {}); }, 20000);
 })();
