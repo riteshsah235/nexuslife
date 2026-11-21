@@ -346,6 +346,30 @@ async function loadSettings() {
     } catch (err) { $('#ai-test-result').textContent = err.message; }
     finally { button.disabled = false; }
   });
+  const cal = meta.mode === 'live' ? await api('/api/calendar') : null;
+  if (cal) {
+  const calCard = document.createElement('div');
+  calCard.className = 'card';
+  const when = cal.imported ? new Date(cal.importedAt).toLocaleString() : '';
+  calCard.innerHTML = `<h3>Calendar availability (from a file)</h3><p class="hint">${esc(cal.note)}</p>` +
+    (cal.imported ? `<dl class="kv"><dt>Imported</dt><dd>${esc(when)}</dd><dt>Busy blocks kept</dt><dd>${cal.busyBlocks}</dd><dt>Status</dt><dd>${cal.fresh ? 'Current (valid for 3 days)' : 'Out of date. Re-import before relying on availability'}${cal.complete ? '' : '. Some items could not be read, so checks are flagged incomplete'}</dd></dl>` : '<p class="hint">Nothing imported. Reply suggestions will say availability was not checked.</p>') +
+    `<label class="row" for="cal-file"><span>Choose an .ics export</span></label><input id="cal-file" type="file" accept=".ics,text/calendar"><div class="row"><button class="primary" id="cal-import" disabled>Import busy times</button>${cal.imported ? '<button class="ghost danger" id="cal-remove">Remove calendar data</button>' : ''}</div><div id="cal-result" role="status" aria-live="polite" class="hint"></div>`;
+  $('#processing-controls').appendChild(calCard);
+  $('#cal-file').addEventListener('change', () => { $('#cal-import').disabled = !$('#cal-file').files.length; });
+  $('#cal-import').addEventListener('click', async () => {
+    const file = $('#cal-file').files[0]; if (!file) return;
+    if (file.size > 500000) { $('#cal-result').textContent = 'File is too large. Export a shorter date range.'; return; }
+    $('#cal-import').disabled = true;
+    try {
+      await api('/api/calendar', { method: 'PUT', body: JSON.stringify({ ics: await file.text() }) });
+      toast('Busy times imported. Titles and details were discarded.'); await loadSettings();
+    } catch (err) { $('#cal-result').textContent = err.message; $('#cal-import').disabled = false; }
+  });
+  const removeBtn = $('#cal-remove');
+  if (removeBtn) removeBtn.addEventListener('click', async () => {
+    try { await api('/api/calendar', { method: 'DELETE' }); toast('Calendar data removed.'); await loadSettings(); } catch (err) { toast(err.message); }
+  });
+  }
   $('#save-processing').addEventListener('click', async () => {
     const button = $('#save-processing'); button.disabled = true;
     try {

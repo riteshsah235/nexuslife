@@ -23,6 +23,7 @@ import { createProcessing } from './processing.js';
 import { inferenceReady } from './llm/provider.js';
 
 import { extractStructured } from './reader.js';
+import { parseIcsBusy, MAX_ICS_CHARS } from './ics.js';
 import { draftReply } from './drafter.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -124,10 +125,43 @@ async function liveAccessToken(userId) {
   return refreshed.access_token;
 }
 
+const CALENDAR_FILE_MAX_AGE_MS = 3 * 86400000;
+
+// Busy ranges the user imported from an .ics file. Stored encrypted per workspace.
+async function importedCalendar(userId, nowMs = Date.now()) {
+  const doc = (await store.findBy('calendar', { userId }))[0];
+  if (!doc) return null;
+  const dek = await userDek(userId);
+  if (!dek) return null;
+  let busy;
+  try { busy = JSON.parse(box.decrypt(dek, doc.encBusy)); } catch { return null; }
+  const age = nowMs - Date.parse(doc.importedAt);
+  const fresh = age >= 0 && age <= CALENDAR_FILE_MAX_AGE_MS && nowMs + 7 * 86400000 <= Date.parse(doc.windowEnd);
+  return { doc, busy, fresh };
+}
+
 const services = {
+  async calendarStatus(event) {
+    if (config.mode() === 'demo') return { available: true, label: 'sample busy data', source: 'sample', complete: true };
+    if (event.demo) return { available: false, source: 'none', complete: true };
+    if (config.enableCalendar) return { available: true, label: 'your live calendar', source: 'google', complete: true };
+    const imported = await importedCalendar(event.userId);
+    if (!imported || !imported.fresh) return { available: false, source: 'none', complete: true };
+    const when = imported.doc.importedAt.slice(0, 10);
+    return {
+      available: true, source: 'file', complete: imported.doc.complete,
+      label: `the calendar file you imported on ${when} (not live)`,
+      note: imported.doc.complete ? `file imported ${when}` : `${imported.doc.stats.unsupportedRecurring + imported.doc.stats.unreadable} calendar item(s) could not be fully read`
+    };
+  },
   async getBusy(event) {
     if (config.mode() === 'demo') return demoBusy();
     if (event.demo) throw new Error('Sample event cannot use live services');
+    if (!config.enableCalendar) {
+      const imported = await importedCalendar(event.userId);
+      if (imported?.fresh) return imported.busy;
+      throw new Error('No current calendar data for this workspace');
+    }
     if (!config.enableCalendar) throw new Error('Calendar is not connected for this trial');
     const token = await liveAccessToken(event.userId);
     if (!token) throw new Error('No active Google connection for calendar verification');
@@ -544,6 +578,47 @@ route('DELETE', '/api/memories/:id', async (req, res) => {
   json(res, 200, { ok: removed > 0 });
 });
 
+// ---------- calendar availability from a user-provided file ----------
+// No Google Calendar permission. Busy times only, titles and details are dropped.
+function calendarSummary(doc) {
+  if (!doc) return { imported: false };
+  const age = Date.now() - Date.parse(doc.importedAt);
+  return { imported: true, importedAt: doc.importedAt, windowEnd: doc.windowEnd, busyBlocks: doc.stats.busy, complete: doc.complete,
+    stats: doc.stats, fresh: age >= 0 && age <= CALENDAR_FILE_MAX_AGE_MS && Date.now() + 7 * 86400000 <= Date.parse(doc.windowEnd), maxAgeDays: 3 };
+}
+route('GET', '/api/calendar', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  json(res, 200, { ...calendarSummary((await store.findBy('calendar', { userId: session.userId }))[0]),
+    googleCalendarConnected: Boolean(config.enableCalendar),
+    note: 'Availability comes only from a file you provide. Titles, attendees and locations are discarded; only busy start/end times are kept, encrypted, for 14 days ahead. It is not live: re-import after your calendar changes. Calendar contents are never sent to cloud AI.' });
+});
+route('PUT', '/api/calendar', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  if (config.mode() === 'demo') return json(res, 403, { error: 'The shared sample workspace cannot store a real calendar. Sign in to a private workspace first.' });
+  const body = await readBody(req).catch(() => null);
+  if (!body || typeof body.ics !== 'string') return json(res, 400, { error: 'Send the .ics file text as "ics"' });
+  if (body.ics.length > MAX_ICS_CHARS) return json(res, 413, { error: 'Calendar file is too large (limit about 500 KB). Export a shorter range.' });
+  let parsed;
+  try { parsed = parseIcsBusy(body.ics, { defaultOffsetMin: config.tzOffsetMinutes }); }
+  catch (err) { return json(res, 400, { error: String(err.message || err).slice(0, 160) }); }
+  const dek = await userDek(session.userId);
+  if (!dek) return json(res, 400, { error: 'Workspace key unavailable' });
+  const doc = await store.upsertBy('calendar', { userId: session.userId }, {
+    id: 'calendar-' + session.userId, userId: session.userId,
+    encBusy: box.encrypt(dek, JSON.stringify(parsed.busy)),
+    importedAt: new Date().toISOString(), windowStart: parsed.windowStart, windowEnd: parsed.windowEnd,
+    stats: parsed.stats, complete: parsed.complete
+  });
+  await audit.append(session.userId, 'calendar.file.imported', { busyBlocks: parsed.stats.busy, complete: parsed.complete });
+  json(res, 200, { ok: true, ...calendarSummary(doc) });
+});
+route('DELETE', '/api/calendar', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const removed = await store.remove('calendar', d => d.userId === session.userId);
+  await audit.append(session.userId, 'calendar.file.removed', { removed });
+  json(res, 200, { ok: true, removed });
+});
+
 route('POST', '/api/killswitch', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
   const userId = session.userId;
@@ -558,6 +633,7 @@ route('POST', '/api/killswitch', async (req, res) => {
   await store.remove('connections', (c) => c.userId === userId);
   await store.remove('actions', (a) => a.userId === userId && a.status === 'queued');
   await store.remove('oauthStates', state => state.userId === userId);
+  await store.remove('calendar', c => c.userId === userId);
   await audit.append(userId, 'killswitch.activated', { removedConnection: Boolean(conn), providerRevoked });
   json(res, 200, { ok: true, providerRevoked, note: 'Local connection removed and queued actions cancelled. Audit trail preserved.' });
 });

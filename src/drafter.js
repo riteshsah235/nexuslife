@@ -15,7 +15,7 @@ function fmtSlot(iso, tzOffsetMin = 330) {
   return `${days[d.getUTCDay()]} ${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${h}:${m} ${ap}`;
 }
 
-export async function draftReply(config, { extraction, conflicts, freeSlots, senderEmail, senderName, subject, userName = 'Ritesh', tzOffsetMin = 330 }) {
+export async function draftReply(config, { extraction, conflicts, freeSlots, calendarDerived = false, senderEmail, senderName, subject, userName = 'Ritesh', tzOffsetMin = 330 }) {
   const slotLines = freeSlots.map((s, i) => `${i + 1}. ${fmtSlot(s.start, tzOffsetMin)}`);
   const conflictNote = conflicts.length
     ? `Unfortunately ${fmtSlot(conflicts[0].start, tzOffsetMin)} clashes with an existing commitment.`
@@ -28,8 +28,10 @@ export async function draftReply(config, { extraction, conflicts, freeSlots, sen
     theirRequest: extraction.request,
     requestedAction: extraction.requestedAction,
     theirDeadline: extraction.deadline,
-    conflictingProposedTime: conflicts.length ? conflicts[0].start : null,
-    alternativeSlots: freeSlots.map((s) => fmtSlot(s.start, tzOffsetMin)),
+    // Calendar-derived availability is not part of the approved cloud-AI scope.
+    // When it comes from the user's calendar, it is added by code after inference.
+    conflictingProposedTime: !calendarDerived && conflicts.length ? conflicts[0].start : null,
+    alternativeSlots: calendarDerived ? [] : freeSlots.map((s) => fmtSlot(s.start, tzOffsetMin)),
     signOffName: userName,
   };
 
@@ -44,6 +46,13 @@ export async function draftReply(config, { extraction, conflicts, freeSlots, sen
       }
     }
   } catch { draft = null; }
+
+  if (draft && calendarDerived && !draft.needsInput && (conflictNote || slotLines.length)) {
+    const extra = [];
+    if (conflictNote) extra.push(conflictNote);
+    if (slotLines.length) extra.push('Would any of these times work instead?', ...slotLines);
+    draft = { ...draft, bodyText: draft.bodyText.replace(/\s+$/, '') + '\n\n' + extra.join('\n') };
+  }
 
   if (!draft) {
     const greet = senderName ? `Hi ${senderName.split(' ')[0]},` : 'Hi,';

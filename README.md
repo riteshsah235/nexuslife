@@ -17,7 +17,7 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 - An append-only hash-chained audit record. Each account can see only its own entries. The account view is not a claim that a partial excerpt independently proves the whole chain.
 - Durable PostgreSQL data with verified TLS, bounded connection pool and query timeouts. Existing working Gmail grants are preserved during identity-only login.
 
-**Still disconnected:** Calendar, Gmail draft writing, email sending, payments and other integrations. Sending is disabled at startup and there is no mail-send implementation. Reply suggestions stay inside NexusLife. Calendar availability is not checked. No public Google-audience change or identity merging is included.
+**Still disconnected:** Calendar, Gmail draft writing, email sending, payments and other integrations. Sending is disabled at startup and there is no mail-send implementation. Reply suggestions stay inside NexusLife. Google Calendar is not connected. Availability is checked only against a calendar file you import (below), when you provide one. No public Google-audience change or identity merging is included.
 
 ## AI and background processing
 
@@ -38,6 +38,17 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 Jobs live in the existing PostgreSQL document store. Transactional claims, five-minute leases, ownership checks, persisted attempts, backoff and a three-attempt ceiling protect restart recovery and concurrency. A stale worker cannot settle another worker's claim. Processing has no write-capable service. Disconnecting Gmail turns off both switches and cancels outstanding claims; an already in-flight request cannot be recalled. Existing cards are not regenerated or overwritten merely by enabling AI.
 
 **Free hosting is not continuous automation.** Render sleeps after 15 minutes without inbound traffic. The worker does not keep the service awake, and no paid cron/worker or external scheduler is provisioned. An enabled hourly check becomes due while the app sleeps and catches up after a normal request wakes the host. Exact-time reminders, 24/7 monitoring, inbox push/history sync, PDF attachment understanding and guaranteed delivery remain out of scope. The connector checks only the newest ten messages in its current query window, so it can miss older mail in busy inboxes.
+
+## Calendar availability from a file (no Calendar permission)
+
+Settings has an **Import busy times** control that takes an `.ics` export from any calendar app. It needs no Google Calendar access and adds no OAuth scope.
+
+- Only busy start/end times are kept. Titles, attendees, locations and notes are dropped while the file is read, and the file itself is not stored. Busy times are merged, encrypted with the workspace key, and kept for the next 14 days. **Remove calendar data** deletes them, as does Disconnect Gmail.
+- It is a snapshot, not live. Results are used for 3 days after import, then the app reports that availability was not checked until you import again.
+- Reads UTC, named-timezone and floating times; weekly/daily/monthly recurrences (interval, count, until, weekdays, exceptions, moved instances); skips cancelled and "free" events; all-day events are ignored and counted. Anything it cannot interpret exactly (other recurrence rules, unknown timezone names, malformed events) marks the import **incomplete**, and the review card's availability check then fails instead of claiming verification.
+- Reply suggestions use it to flag clashes with times proposed in a message and to offer free slots (working hours 09:00 to 21:00 in the configured offset). The slots and clash text are added by code **after** inference. Calendar-derived times are never sent to Groq.
+- Known limit: times found in email text are read by simple rules and treated as the configured timezone. Check any suggested time against your calendar before replying.
+- File limits: about 500 KB, 5,000 events. The shared sample workspace refuses imports.
 
 ## Sign-in versus inbox access
 

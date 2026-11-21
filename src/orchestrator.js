@@ -52,7 +52,9 @@ export async function runEvent({ store, audit, config, services, event }) {
 
     // 2. Calendar: conflicts for sender-proposed times + alternative slots.
     const isDemo = config.mode() === 'demo';
-    const calendarAvailable = isDemo || config.enableCalendar !== false;
+    const cal = services.calendarStatus ? await services.calendarStatus(event) : { available: isDemo || config.enableCalendar !== false, label: isDemo ? 'sample busy data' : 'your live calendar', complete: true };
+    const calendarAvailable = Boolean(cal.available);
+    const calendarLabel = cal.label || (isDemo ? 'sample busy data' : 'your live calendar');
     const now = new Date();
     const windowEnd = new Date(now.getTime() + 7 * 86400000);
     const busy = calendarAvailable ? mergeBusy(await getBusyRanges(services, event)) : [];
@@ -68,7 +70,7 @@ export async function runEvent({ store, audit, config, services, event }) {
       count: 3
     }) :
     [];
-    await step('calendar', { ok: calendarAvailable, available: calendarAvailable, busyCount: busy.length, conflicts: conflicts.length, slotsFound: freeSlots.length });
+    await step('calendar', { ok: calendarAvailable, available: calendarAvailable, source: cal.source || (isDemo ? 'sample' : 'live'), complete: cal.complete !== false, busyCount: busy.length, conflicts: conflicts.length, slotsFound: freeSlots.length });
 
     // 3. Draft the reply (only when a reply is warranted).
     if (!['reply', 'schedule', 'other'].includes(extraction.requestedAction)) {
@@ -81,6 +83,7 @@ export async function runEvent({ store, audit, config, services, event }) {
       extraction,
       conflicts,
       freeSlots,
+      calendarDerived: calendarAvailable && !isDemo,
       senderEmail: event.from,
       senderName: event.fromName,
       subject: event.subject,
@@ -93,7 +96,7 @@ export async function runEvent({ store, audit, config, services, event }) {
     const freshBusy = calendarAvailable ? mergeBusy(await getBusyRanges(services, event)) : [];
     const verification = verifyDraft({
       draft, extraction, busy: freshBusy, threadParticipants, freeSlots,
-      calendarAvailable, busyLabel: isDemo ? 'sample busy data' : 'your live calendar'
+      calendarAvailable, calendarComplete: cal.complete !== false, calendarNote: cal.note, busyLabel: calendarLabel
     });
     await step('verify', { ok: verification.ok, checks: verification.checks });
 
