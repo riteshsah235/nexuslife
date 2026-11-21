@@ -140,11 +140,18 @@ async function importedCalendar(userId, nowMs = Date.now()) {
   return { doc, busy, fresh };
 }
 
+// Live Calendar needs the operator flag AND the owner's actual Google grant.
+async function liveCalendarGranted(userId) {
+  if (!config.enableCalendar) return false;
+  const conn = (await store.findBy('connections', { userId, provider: 'google', status: 'active' }))[0];
+  return Boolean(conn?.scopes?.includes(calendar.CALENDAR_SCOPE));
+}
+
 const services = {
   async calendarStatus(event) {
     if (config.mode() === 'demo') return { available: true, label: 'sample busy data', source: 'sample', complete: true };
     if (event.demo) return { available: false, source: 'none', complete: true };
-    if (config.enableCalendar) return { available: true, label: 'your live calendar', source: 'google', complete: true };
+    if (await liveCalendarGranted(event.userId)) return { available: true, label: 'your live Google Calendar (free/busy only)', source: 'google', complete: true };
     const imported = await importedCalendar(event.userId);
     if (!imported || !imported.fresh) return { available: false, source: 'none', complete: true };
     const when = imported.doc.importedAt.slice(0, 10);
@@ -157,12 +164,11 @@ const services = {
   async getBusy(event) {
     if (config.mode() === 'demo') return demoBusy();
     if (event.demo) throw new Error('Sample event cannot use live services');
-    if (!config.enableCalendar) {
+    if (!(await liveCalendarGranted(event.userId))) {
       const imported = await importedCalendar(event.userId);
       if (imported?.fresh) return imported.busy;
       throw new Error('No current calendar data for this workspace');
     }
-    if (!config.enableCalendar) throw new Error('Calendar is not connected for this trial');
     const token = await liveAccessToken(event.userId);
     if (!token) throw new Error('No active Google connection for calendar verification');
     const now = Date.now();
@@ -244,6 +250,7 @@ route('GET', '/api/status', async (req, res) => {
     sendEnabled: config.sendEnabled,
     draftsEnabled: config.enableDrafts,
     calendarEnabled: config.enableCalendar,
+    calendarConnected: Boolean(conn?.scopes?.includes(calendar.CALENDAR_SCOPE)) && config.enableCalendar,
     llmProvider: userId && (await processing.settings(userId)).aiEnabled && inferenceReady(config) ? 'groq' : 'heuristic',
     inferenceAvailable: inferenceReady(config),
     backgroundMode: 'awake-only',
@@ -589,8 +596,8 @@ function calendarSummary(doc) {
 route('GET', '/api/calendar', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
   json(res, 200, { ...calendarSummary((await store.findBy('calendar', { userId: session.userId }))[0]),
-    googleCalendarConnected: Boolean(config.enableCalendar),
-    note: 'Availability comes only from a file you provide. Titles, attendees and locations are discarded; only busy start/end times are kept, encrypted, for 14 days ahead. It is not live: re-import after your calendar changes. Calendar contents are never sent to cloud AI.' });
+    googleCalendarConnected: await liveCalendarGranted(session.userId),
+    note: (await liveCalendarGranted(session.userId)) ? 'Live Google Calendar free/busy is connected and takes priority over this file. ' + 'Titles, attendees and locations are discarded; only busy start/end times are kept, encrypted. Calendar contents are never sent to cloud AI.' : 'Availability comes only from a file you provide. Titles, attendees and locations are discarded; only busy start/end times are kept, encrypted, for 14 days ahead. It is not live: re-import after your calendar changes. Calendar contents are never sent to cloud AI.' });
 });
 route('PUT', '/api/calendar', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;

@@ -1,15 +1,14 @@
-// Calendar connector: read-only busy lookup used by Chronos and the Verifier.
+// Calendar connector: read-only free/busy lookup used by Chronos and the Verifier.
+// Uses Google's freeBusy endpoint, which returns busy time ranges only. Event
+// titles, attendees, locations and descriptions are never requested or stored.
+
+export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
 
 export async function listBusy(accessToken, { timeMin, timeMax }) {
-  const params = new URLSearchParams({
-    timeMin: new Date(timeMin).toISOString(),
-    timeMax: new Date(timeMax).toISOString(),
-    singleEvents: 'true',
-    orderBy: 'startTime',
-    maxResults: '50',
-  });
-  const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${params}`, {
-    headers: { authorization: `Bearer ${accessToken}` },
+  const res = await fetch('https://www.googleapis.com/calendar/v3/freeBusy', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ timeMin: new Date(timeMin).toISOString(), timeMax: new Date(timeMax).toISOString(), items: [{ id: 'primary' }] }),
     signal: AbortSignal.timeout(30000),
   });
   if (!res.ok) {
@@ -17,11 +16,10 @@ export async function listBusy(accessToken, { timeMin, timeMax }) {
     throw new Error(`calendar ${res.status}: ${text.slice(0, 200)}`);
   }
   const data = await res.json();
-  return (data.items || [])
-    .filter((e) => e.start && e.end && e.transparency !== 'transparent')
-    .map((e) => ({
-      start: e.start.dateTime || e.start.date,
-      end: e.end.dateTime || e.end.date,
-      summary: e.summary || '(busy)',
-    }));
+  const primary = data.calendars?.primary;
+  // A missing calendar or any per-calendar error means availability is unknown.
+  if (!primary || (primary.errors || []).length) throw new Error('calendar free/busy unavailable');
+  return (primary.busy || [])
+    .filter((b) => b && Number.isFinite(Date.parse(b.start)) && Number.isFinite(Date.parse(b.end)))
+    .map((b) => ({ start: new Date(b.start).toISOString(), end: new Date(b.end).toISOString() }));
 }

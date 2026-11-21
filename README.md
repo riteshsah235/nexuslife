@@ -17,7 +17,7 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 - An append-only hash-chained audit record. Each account can see only its own entries. The account view is not a claim that a partial excerpt independently proves the whole chain.
 - Durable PostgreSQL data with verified TLS, bounded connection pool and query timeouts. Existing working Gmail grants are preserved during identity-only login.
 
-**Still disconnected:** Calendar, Gmail draft writing, email sending, payments and other integrations. Sending is disabled at startup and there is no mail-send implementation. Reply suggestions stay inside NexusLife. Google Calendar is not connected. Availability is checked only against a calendar file you import (below), when you provide one. No public Google-audience change or identity merging is included.
+**Still disconnected:** Calendar writes, Gmail draft writing, email sending, payments and other integrations. Sending is disabled at startup and there is no mail-send implementation. Reply suggestions stay inside NexusLife. Live Google Calendar free/busy is optional (below) and read-only. Without it, availability is checked only against a calendar file you import, when you provide one. No public Google-audience change or identity merging is included.
 
 ## AI and background processing
 
@@ -38,6 +38,10 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 Jobs live in the existing PostgreSQL document store. Transactional claims, five-minute leases, ownership checks, persisted attempts, backoff and a three-attempt ceiling protect restart recovery and concurrency. A stale worker cannot settle another worker's claim. Processing has no write-capable service. Disconnecting Gmail turns off both switches and cancels outstanding claims; an already in-flight request cannot be recalled. Existing cards are not regenerated or overwritten merely by enabling AI.
 
 **Free hosting is not continuous automation.** Render sleeps after 15 minutes without inbound traffic. The worker does not keep the service awake, and no paid cron/worker or external scheduler is provisioned. An enabled hourly check becomes due while the app sleeps and catches up after a normal request wakes the host. Exact-time reminders, 24/7 monitoring, inbox push/history sync, PDF attachment understanding and guaranteed delivery remain out of scope. The connector checks only the newest ten messages in its current query window, so it can miss older mail in busy inboxes.
+
+## Live Google Calendar free/busy (optional, read-only)
+
+With `ENABLE_CALENDAR=true`, the Gmail connection also requests `calendar.readonly`, and Settings offers an **Add live Google Calendar free/busy** link for the approved trial account. It calls Google's `freeBusy` endpoint for the primary calendar over the next 7 days, which returns busy time ranges only. Titles, attendees, locations and notes are never requested. The app cannot create or change events. Live data is used only when the operator flag is on **and** that workspace's stored grant really includes the scope; if the user unticks Calendar on Google's consent screen, the app falls back to the file below or reports availability as not checked. If Google returns an error for the calendar, availability is treated as unknown rather than free. Calendar-derived times are added to replies by code after inference and are never sent to Groq. The Google Cloud project needs the Calendar API enabled and `calendar.readonly` on its consent screen; it remains in private Testing. Only the primary calendar is read, and all-day items follow Google's own free/busy rules.
 
 ## Calendar availability from a file (no Calendar permission)
 
@@ -86,7 +90,8 @@ Copy `.env.example` into your deployment's secure environment settings. Do not c
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Web OAuth client from the operator's own Google project |
 | `ALLOWED_GOOGLE_EMAIL` | Approved **Gmail connection** account, not an identity-login account filter |
 | `SEND_ENABLED=false` | Must remain false; live startup rejects true |
-| `ENABLE_DRAFTS=false`, `ENABLE_CALENDAR=false` | Remain false in this release |
+| `ENABLE_DRAFTS=false` | Must remain false in this release |
+| `ENABLE_CALENDAR` | `true` adds the read-only Calendar scope to the Gmail connection; default false |
 | `LLM_PROVIDER=heuristic` | Default deterministic extraction; no external AI |
 | `LLM_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_MODEL` | Optional fixed-endpoint Groq inference; keep key only in the server environment |
 | `GROQ_ZDR_CONFIRMED=true` | Operator confirms actual Groq Global ZDR; per-workspace consent is also required |

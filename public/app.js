@@ -126,7 +126,7 @@ async function loadStatus() {
   $('#logout').classList.toggle('hidden', !live || !signedIn);
   $('.metric-word').textContent = live && !state.status.draftsEnabled ? 'Read-only.' : 'Drafts only.';
   const steps = document.querySelectorAll('.rail-card li');
-  steps[1].innerHTML = '<span>02</span> ' + (live && !state.status.calendarEnabled ? 'Flag unchecked availability' : 'Check the calendar');
+  steps[1].innerHTML = '<span>02</span> ' + (live && !state.status.calendarConnected ? 'Flag unchecked availability' : 'Check the calendar');
   steps[2].innerHTML = '<span>03</span> ' + (live && !state.status.draftsEnabled ? 'Prepare reply text in app' : 'Prepare the draft');
   $('#panel-memory > .hint').textContent = live ? 'Memory entries stay in your private workspace and are available after sign-in.' : 'Personal memory entry is unavailable in the shared demo.';
   $('#approvals-hint').textContent = state.status.mode === 'live'
@@ -330,7 +330,7 @@ const LEVEL_LABEL = { L0: 'L0 · Observe', L1: 'L1 · Suggest', L2: 'L2 · Appro
 async function loadSettings() {
   const { levels } = await api('/api/delegations');
   const meta = await api('/api/status');
-  const actionNames = { 'calendar.read': meta.calendarEnabled ? 'Read calendar' : 'Read calendar (not connected)', 'mail.read': 'Read mail', 'draft.create': meta.draftsEnabled ? 'Create a Gmail draft' : 'Gmail drafts (not connected)', 'email.send': 'Send email (not connected)', 'archive.email': 'Archive mail (not connected)', 'delete.email': 'Delete mail (not connected)', payment: 'Payments (not connected)', 'share.external': 'External sharing (not connected)' };
+  const actionNames = { 'calendar.read': meta.calendarConnected ? 'Read calendar free/busy' : 'Read calendar (not connected)', 'mail.read': 'Read mail', 'draft.create': meta.draftsEnabled ? 'Create a Gmail draft' : 'Gmail drafts (not connected)', 'email.send': 'Send email (not connected)', 'archive.email': 'Archive mail (not connected)', 'delete.email': 'Delete mail (not connected)', payment: 'Payments (not connected)', 'share.external': 'External sharing (not connected)' };
   const rows = Object.entries(levels).map(([type, level]) => `<div class="delegation-row">
     <div><strong>${esc(actionNames[type] || type)}</strong></div>
     <select data-del="${esc(type)}">${LEVEL_OPTIONS.map((l) => `<option value="${l}" ${l === level ? 'selected' : ''}>${LEVEL_LABEL[l]}</option>`).join('')}</select>
@@ -387,7 +387,7 @@ async function loadSettings() {
   });
   const conn = meta.connection;
   $('#connection-info').innerHTML = conn
-    ? `<div class="card"><div class="kv"><dt>Provider</dt><dd>Google</dd><dt>Account</dt><dd>${esc(conn.email)}</dd><dt>Scopes</dt><dd class="mono">${esc(conn.scopes.join(' '))}</dd></div></div>`
+    ? `<div class="card"><div class="kv"><dt>Provider</dt><dd>Google</dd><dt>Account</dt><dd>${esc(conn.email)}</dd><dt>Scopes</dt><dd class="mono">${esc(conn.scopes.join(' '))}</dd></div>${meta.calendarEnabled && !meta.calendarConnected ? '<p class="hint"><a href="/api/integrations/google/start">Add live Google Calendar free/busy (read-only)</a>. Google asks for consent again. NexusLife reads busy times only, never event titles, and cannot create or change events.</p>' : ''}</div>`
     : `<div class="empty">${meta.googleConfigured ? (meta.gmailConnectionAllowed ? 'Not connected. <a href="/api/integrations/google/start">Connect Gmail read-only</a>. Google testing restrictions apply.' : 'Gmail is not connected. Your workspace is private; Gmail access is currently limited to the approved trial account.') : 'Not connected. This is a shared sample workspace. Private Google access stays disabled until durable storage and account setup are ready.'}</div>`;
 }
 

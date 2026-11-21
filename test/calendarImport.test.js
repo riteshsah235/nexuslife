@@ -131,3 +131,53 @@ test('calendar-derived availability is added by code and never sent to cloud AI'
     assert.match(draft.bodyText, /Nov 25/);
   } finally { globalThis.fetch = native; }
 });
+
+async function grantConnection(userId, scopes) {
+  const { CryptoBox } = await import('../src/cryptoBox.js');
+  const cb = new CryptoBox(process.env.MASTER_KEY);
+  const dek = cb.unwrapDek((await appStore.get('users', userId)).wrappedDek);
+  await appStore.remove('connections', c => c.userId === userId);
+  await appStore.insert('connections', { id: 'conn-' + userId, userId, provider: 'google', status: 'active', email: userId + '@example.invalid', scopes,
+    encRefreshToken: cb.encrypt(dek, 'refresh'), encAccessToken: cb.encrypt(dek, 'access-token'), accessTokenExpiresAt: new Date(Date.now() + 3600e3).toISOString() });
+}
+const CAL = 'https://www.googleapis.com/auth/calendar.readonly';
+const MAIL = 'https://www.googleapis.com/auth/gmail.readonly';
+
+test('live Calendar is used only when the flag is on AND this workspace actually granted the scope', async () => {
+  appConfig.googleConfigured = true;
+  try {
+    await grantConnection('alice', [MAIL]);
+    appConfig.enableCalendar = true;
+    assert.equal((await services.calendarStatus({ userId: 'alice', demo: false })).available, false, 'no calendar grant, no file: not available');
+    await request('/api/calendar', 'alice', 'PUT', { ics: ics(Date.now() + 86400000, Date.now() + 90000000) });
+    assert.equal((await services.calendarStatus({ userId: 'alice', demo: false })).source, 'file', 'falls back to the file, never claims live');
+    await grantConnection('alice', [MAIL, CAL]);
+    assert.equal((await services.calendarStatus({ userId: 'alice', demo: false })).source, 'google');
+    appConfig.enableCalendar = false;
+    assert.equal((await services.calendarStatus({ userId: 'alice', demo: false })).source, 'file', 'operator flag off wins');
+  } finally { appConfig.enableCalendar = false; appConfig.googleConfigured = false; await request('/api/calendar', 'alice', 'DELETE'); await appStore.remove('connections', () => true); }
+});
+
+test('live free/busy returns busy ranges only, sends a read-only request, and errors mean unknown', async () => {
+  appConfig.googleConfigured = true; appConfig.enableCalendar = true;
+  const seen = [];
+  try {
+    await grantConnection('alice', [MAIL, CAL]);
+    globalThis.fetch = async (url, opts) => {
+      if (!String(url).startsWith('https://www.googleapis.com/calendar/')) return native(url, opts);
+      seen.push({ url: String(url), method: opts.method, body: opts.body });
+      return new Response(JSON.stringify(globalThis.__fb));
+    };
+    globalThis.__fb = { calendars: { primary: { busy: [{ start: '2026-11-25T09:00:00+05:30', end: '2026-11-25T10:00:00+05:30', summary: 'LEAK' }] } } };
+    const busy = await services.getBusy({ userId: 'alice', demo: false });
+    assert.deepEqual(busy, [{ start: '2026-11-25T03:30:00.000Z', end: '2026-11-25T04:30:00.000Z' }]);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].url, 'https://www.googleapis.com/calendar/v3/freeBusy');
+    assert.equal(seen[0].method, 'POST');
+    assert.deepEqual(JSON.parse(seen[0].body).items, [{ id: 'primary' }]);
+    globalThis.__fb = { calendars: { primary: { busy: [], errors: [{ reason: 'notFound' }] } } };
+    await assert.rejects(() => services.getBusy({ userId: 'alice', demo: false }), /unavailable/);
+    globalThis.__fb = {};
+    await assert.rejects(() => services.getBusy({ userId: 'alice', demo: false }), /unavailable/);
+  } finally { globalThis.fetch = native; appConfig.enableCalendar = false; appConfig.googleConfigured = false; await appStore.remove('connections', () => true); }
+});
