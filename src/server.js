@@ -23,8 +23,9 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
 
 const config = loadConfig();
-// Retain the live gate until provider restart acceptance has been completed.
+// PostgreSQL initialization and hosted restart acceptance are required for live mode.
 const store = config.databaseUrl ? await connectPgStore(config.databaseUrl) : new Store(config.dataDir);
+config.durableStoreReady = Boolean(config.databaseUrl && typeof store.close === 'function');
 validateLiveConfig(config);
 if (!config.sessionSecret) {
   config.sessionSecret = crypto.randomBytes(32).toString('hex');
@@ -119,12 +120,14 @@ const services = {
   async getBusy(event) {
     if (config.mode() === 'demo') return demoBusy();
     if (event.demo) throw new Error('Sample event cannot use live services');
+    if (!config.enableCalendar) throw new Error('Calendar is not connected for this trial');
     const token = await liveAccessToken(event.userId);
     if (!token) throw new Error('No active Google connection for calendar verification');
     const now = Date.now();
     return calendar.listBusy(token, { timeMin: new Date(now).toISOString(), timeMax: new Date(now + 7 * 86400000).toISOString() });
   },
   async createDraft(userId, draft, event) {
+    if (!config.enableDrafts) throw new Error('Gmail draft writing is not connected for this trial');
     const token = await liveAccessToken(userId);
     if (!token) throw new Error('no active Google connection');
     return gmail.createDraft(token, { to: draft.to, subject: draft.subject, bodyText: draft.bodyText, threadId: event?.threadId });
@@ -188,6 +191,7 @@ route('GET', '/api/status', async (req, res) => {
     connection: conn ? { provider: conn.provider, email: conn.email, scopes: conn.scopes } : null,
     sendEnabled: config.sendEnabled,
     draftsEnabled: config.enableDrafts,
+    calendarEnabled: config.enableCalendar,
     llmProvider: config.anthropicApiKey || config.openaiApiKey ? config.llmProvider : 'heuristic',
     undoWindowMinutes: config.undoWindowMinutes,
     audit: await audit.verify(),

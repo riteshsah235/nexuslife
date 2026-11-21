@@ -28,7 +28,8 @@ export function loadConfig(env = process.env) {
     googleClientId: env.GOOGLE_CLIENT_ID || '',
     googleClientSecret: env.GOOGLE_CLIENT_SECRET || '',
     googleConfigured,
-    enableDrafts: bool(env.ENABLE_DRAFTS, true),
+    enableDrafts: bool(env.ENABLE_DRAFTS, false),
+    enableCalendar: bool(env.ENABLE_CALENDAR, false),
     sendEnabled,
 
     llmProvider: (env.LLM_PROVIDER || 'heuristic').toLowerCase(),
@@ -45,8 +46,8 @@ export function loadConfig(env = process.env) {
     // application design, not by the absence of gmail.send.
     googleScopes() {
       const scopes = ['openid', 'email', 'profile',
-        'https://www.googleapis.com/auth/gmail.readonly',
-        'https://www.googleapis.com/auth/calendar.readonly'];
+        'https://www.googleapis.com/auth/gmail.readonly'];
+      if (this.enableCalendar) scopes.push('https://www.googleapis.com/auth/calendar.readonly');
       if (this.enableDrafts) scopes.push('https://www.googleapis.com/auth/gmail.compose');
       if (this.sendEnabled) scopes.push('https://www.googleapis.com/auth/gmail.send');
       return scopes;

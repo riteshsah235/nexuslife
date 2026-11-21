@@ -91,6 +91,7 @@ test('live approval never falls back to recording a demo action', async () => {
   await runEvent({ ...f, event });
   const card = f.store.findOne('approvals', () => true);
   f.config.googleConfigured = true;
+  f.config.enableDrafts = true;
   await assert.rejects(() => executeApproval({ ...f, cardId: card.id, approvedBy: f.userId }), /active Google connection/);
   assert.equal(f.store.all('actions').length, 0);
 });
@@ -99,4 +100,23 @@ test('approval execution rejects another user even outside HTTP routes', async (
   await runEvent({ ...f, event: { ...demoEvents(f.userId)[0], userId: f.userId } });
   const card = f.store.findOne('approvals', () => true);
   await assert.rejects(() => executeApproval({ ...f, cardId: card.id, approvedBy: 'other-user' }), /owner mismatch/);
+});
+
+
+test('read-only live trial never claims Calendar verification or writes Gmail drafts', async () => {
+  const f = fresh();
+  f.config.googleConfigured = true;
+  f.config.enableCalendar = false;
+  f.config.enableDrafts = false;
+  const event = { ...demoEvents(f.userId)[0], userId: f.userId, demo: false };
+  const services = { getBusy: () => { throw new Error('Calendar must not be called'); }, createDraft: () => { throw new Error('Gmail must not be written'); } };
+  await runEvent({ ...f, services, event });
+  const card = f.store.findOne('approvals', () => true);
+  assert.ok(card);
+  assert.deepEqual(card.freeSlots, []);
+  const check = card.verification.checks.find(c => c.name === 'proposed_slots_free');
+  assert.equal(check.ok, false);
+  assert.match(check.detail, /Calendar not connected/);
+  await assert.rejects(() => executeApproval({ ...f, services, cardId: card.id, approvedBy: f.userId }), /read-only trial/);
+  assert.equal(f.store.all('actions').length, 0);
 });

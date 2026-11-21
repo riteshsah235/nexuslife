@@ -72,7 +72,7 @@ async function loadStatus() {
   $('#rail-connection').textContent = state.status.connection ? 'Google connected' : 'Sample workspace';
   $('#rail-connection-copy').textContent = state.status.connection ? 'Your Google account is connected. Sending stays disabled.' : 'Google is not connected. Only sample data is in use.';
   $('#approvals-hint').textContent = state.status.mode === 'live'
-    ? 'Prepared replies, with their sources and calendar checks. Review before creating a Gmail draft. Nothing is sent.'
+    ? (state.status.draftsEnabled ? 'Prepared replies with source checks. Review before creating a Gmail draft. Nothing is sent.' : 'Read-only Gmail trial. Reply text stays in this app, not Gmail. Calendar availability is not checked.')
     : 'Explore the workflow with sample mail and calendar data. Approvals record sample drafts only. Nothing goes to Gmail.';
   $('#memory-text').disabled = state.status.mode === 'demo';
   $('#memory-form button').disabled = state.status.mode === 'demo';
@@ -163,9 +163,9 @@ function cardHtml(a) {
     ${a.status === 'uncertain' ? '<p class="action-note">The Gmail result was not confirmed. Check Gmail drafts before any further action. Automatic retry is disabled.</p>' : ''}
     <div class="source"><strong>Source excerpt</strong> (${a.sourceEvent?.demo ? 'sample' : 'inbox'}): ${esc(a.sourceEvent?.snippet || '')}</div>
     ${a.status === 'pending' ? `<div class="card-actions">
-      <button class="ok" data-approve="${a.id}">${state.status?.mode === 'live' ? 'Approve Gmail draft' : 'Approve sample draft'} <span>↗</span></button>
+      <button class="ok" data-approve="${a.id}" ${state.status?.mode === 'live' && !state.status.draftsEnabled ? 'disabled' : ''}>${state.status?.mode === 'live' ? (state.status.draftsEnabled ? 'Approve Gmail draft' : 'Gmail drafts not connected') : 'Approve sample draft'} <span>↗</span></button>
       <button class="danger ghost" data-reject="${a.id}">Reject</button>
-    </div><div class="action-note">${state.status?.mode === 'live' ? 'Creates a draft in Gmail. Does not send.' : 'Sample only. Recorded in this demo, nothing sent to Gmail.'}</div>` : ''}
+    </div><div class="action-note">${state.status?.mode === 'live' ? (state.status.draftsEnabled ? 'Creates a draft in Gmail. Does not send.' : 'In-app reply text only. Gmail draft writing and Calendar are not connected.') : 'Sample only. Recorded in this demo, nothing sent to Gmail.'}</div>` : ''}
   </div>`;
 }
 
@@ -250,7 +250,7 @@ const LEVEL_LABEL = { L0: 'L0 · Observe', L1: 'L1 · Suggest', L2: 'L2 · Appro
 async function loadSettings() {
   const { levels } = await api('/api/delegations');
   const meta = await api('/api/status');
-  const actionNames = { 'calendar.read': 'Read calendar', 'mail.read': 'Read mail', 'draft.create': 'Create a draft', 'email.send': 'Send email (not connected)', 'archive.email': 'Archive mail (not connected)', 'delete.email': 'Delete mail (not connected)', payment: 'Payments (not connected)', 'share.external': 'External sharing (not connected)' };
+  const actionNames = { 'calendar.read': meta.calendarEnabled ? 'Read calendar' : 'Read calendar (not connected)', 'mail.read': 'Read mail', 'draft.create': meta.draftsEnabled ? 'Create a Gmail draft' : 'Gmail drafts (not connected)', 'email.send': 'Send email (not connected)', 'archive.email': 'Archive mail (not connected)', 'delete.email': 'Delete mail (not connected)', payment: 'Payments (not connected)', 'share.external': 'External sharing (not connected)' };
   const rows = Object.entries(levels).map(([type, level]) => `<div class="delegation-row">
     <div><strong>${esc(actionNames[type] || type)}</strong></div>
     <select data-del="${esc(type)}">${LEVEL_OPTIONS.map((l) => `<option value="${l}" ${l === level ? 'selected' : ''}>${LEVEL_LABEL[l]}</option>`).join('')}</select>

@@ -45,12 +45,14 @@ export async function runEvent({ store, audit, config, services, event }) {
     await store.update('events', event.id, { extraction });
 
     // 2. Calendar: conflicts for sender-proposed times + alternative slots.
+    const isDemo = config.mode() === 'demo';
+    const calendarAvailable = isDemo || config.enableCalendar !== false;
     const now = new Date();
     const windowEnd = new Date(now.getTime() + 7 * 86400000);
-    const busy = mergeBusy(await getBusyRanges(services, event));
+    const busy = calendarAvailable ? mergeBusy(await getBusyRanges(services, event)) : [];
     const conflicts = detectConflicts(extraction.proposedTimes, busy);
     const wantsSchedule = extraction.requestedAction === 'schedule' || extraction.proposedTimes.length > 0;
-    const freeSlots = wantsSchedule ?
+    const freeSlots = wantsSchedule && calendarAvailable ?
     findFreeSlots({
       busy,
       durationMin: 30,
@@ -60,7 +62,7 @@ export async function runEvent({ store, audit, config, services, event }) {
       count: 3
     }) :
     [];
-    await step('calendar', { ok: true, busyCount: busy.length, conflicts: conflicts.length, slotsFound: freeSlots.length });
+    await step('calendar', { ok: calendarAvailable, available: calendarAvailable, busyCount: busy.length, conflicts: conflicts.length, slotsFound: freeSlots.length });
 
     // 3. Draft the reply (only when a reply is warranted).
     if (!['reply', 'schedule', 'other'].includes(extraction.requestedAction)) {
@@ -81,11 +83,10 @@ export async function runEvent({ store, audit, config, services, event }) {
     await step('draft', { ok: true, generator: draft.generator });
 
     // 4. Verify against live data.
-    const freshBusy = mergeBusy(await getBusyRanges(services, event));
-    const isDemo = config.mode() === 'demo';
+    const freshBusy = calendarAvailable ? mergeBusy(await getBusyRanges(services, event)) : [];
     const verification = verifyDraft({
       draft, extraction, busy: freshBusy, threadParticipants, freeSlots,
-      busyLabel: isDemo ? 'sample busy data' : 'your live calendar'
+      calendarAvailable, busyLabel: isDemo ? 'sample busy data' : 'your live calendar'
     });
     await step('verify', { ok: verification.ok, checks: verification.checks });
 
@@ -100,6 +101,7 @@ export async function runEvent({ store, audit, config, services, event }) {
       payload: { to: draft.to },
       allowedRecipients: threadParticipants
     });
+    if (!isDemo && config.enableDrafts === false && decision.verdict === 'auto') { decision.verdict = 'approval'; decision.reasons = ['Read-only trial: text stays in this app; Gmail draft writing is not connected']; }
     await step('policy', { ok: decision.verdict !== 'blocked', verdict: decision.verdict, reasons: decision.reasons });
 
     if (decision.verdict === 'blocked') {
@@ -134,7 +136,7 @@ export async function runEvent({ store, audit, config, services, event }) {
       createdAt: new Date().toISOString()
     });
 
-    if (decision.verdict === 'auto') {
+    if (decision.verdict === 'auto' && !(config.mode() === 'live' && !config.enableDrafts)) {
       await executeApproval({ store, audit, config, services, cardId: card.id, approvedBy: 'auto-L3' });
     } else {
       await store.update('runs', run.id, { state: 'approval_pending', approvalId: card.id });
@@ -152,6 +154,7 @@ export async function runEvent({ store, audit, config, services, event }) {
 export async function executeApproval({ store, audit, config, services, cardId, approvedBy, editedDraft }) {
   // Persist the claim before contacting Google. A repeated or interrupted call
   // must never issue a second external draft write without reconciliation.
+  if (config.mode() === 'live' && config.enableDrafts === false) throw new Error('Gmail draft writing is not connected for this read-only trial');
   const claim = await store.mutate(async tx => {
     const card = await tx.get('approvals', cardId);
     if (!card) throw new Error('approval not found');

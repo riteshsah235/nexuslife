@@ -52,3 +52,11 @@ test('forged identity signature, wrong issuer/audience/nonce and expired token f
     assert.throws(() => verifyGoogleIdToken(token({ ...claims, ...patch }), options));
   }
 });
+
+
+test('initial Google trial requests only identity and read-only Gmail', () => {
+  const c = loadConfig({});
+  assert.equal(c.enableCalendar, false);
+  assert.equal(c.enableDrafts, false);
+  assert.deepEqual(c.googleScopes(), ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.readonly']);
+});

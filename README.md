@@ -5,7 +5,7 @@
 ![Version](https://img.shields.io/badge/version-0.1.0-6d5cff)
 ![Node](https://img.shields.io/badge/node-%3E%3D22-43d3a0)
 ![Dependencies](https://img.shields.io/badge/runtime%20dependencies-pg-43d3a0)
-![Tests](https://img.shields.io/badge/tests-54%20passing-43d3a0)
+![Tests](https://img.shields.io/badge/tests-56%20passing-43d3a0)
 ![License](https://img.shields.io/badge/license-all%20rights%20reserved-f2b04e)
 
 **Live demo (Render free tier): https://nexuslife-dg8a.onrender.com**
@@ -190,7 +190,8 @@ safe default; with no variables set the app runs in demo mode.
 | `MASTER_KEY` | ephemeral | Wraps per-user data keys (64 hex chars or any strong random string) |
 | `DATA_DIR` | `./data` | JSON store location |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | empty | Your own Google OAuth client; empty = demo mode |
-| `ENABLE_DRAFTS` | `true` | Request the `gmail.compose` scope so approvals create drafts |
+| `ENABLE_DRAFTS` | `false` | Opt in to Gmail draft writing with `gmail.compose`; initial trial is read-only |
+| `ENABLE_CALENDAR` | `false` | Opt in to Calendar read-only access; otherwise availability checks are unavailable |
 | `SEND_ENABLED` | `false` | Must remain false. No send implementation is included; live startup rejects true |
 | `LLM_PROVIDER` | `heuristic` | `anthropic`, `openai`, or `heuristic` (deterministic, key-free) |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | - / `claude-haiku-4-5` | Quarantined reader + drafter via Claude |
@@ -381,7 +382,7 @@ With `DATABASE_URL`, collections are documents in PostgreSQL.
 npm test
 ```
 
-54 tests including HTTP access-control, OAuth signature/nonce validation, and an embedded PostgreSQL adapter suite:
+56 tests including HTTP access-control, OAuth signature/nonce validation, and an embedded PostgreSQL adapter suite:
 
 - `chronos.test.js` - conflict detection, slot finding across IST working
   hours, fully-busy windows, busy-range merging
@@ -482,3 +483,10 @@ recovery. The installed `pg` driver requires verified TLS (`sslmode=verify-full`
 Remaining: a real database connection, provider restart/key-recovery acceptance,
 and end-to-end acceptance on free hosting. The live-mode startup guard remains
 closed until those checks pass. PGlite is a development-only test dependency. No database account has been created by this release.
+
+
+### Initial private Gmail trial
+
+The first live connection is restricted to the selected test account and requests only sign-in identity and Gmail read-only access. Reply text is prepared inside NexusLife; it is not a Gmail draft. Gmail draft-writing, Calendar access and sending are not connected in this trial. Availability checks explicitly report unavailable, and the app cannot approve a Gmail write while draft writing is disabled. The broader calendar-check and reviewable Gmail-draft goals remain unfinished until their separate access and acceptance checks are completed.
+
+The PostgreSQL live-storage gate is enabled only after successful database initialization. The deployed provider restart was tested using synthetic data before enabling live mode. This is a private trial, not a public launch or an independent security audit.
