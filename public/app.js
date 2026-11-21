@@ -273,12 +273,19 @@ async function loadActivity() {
     try { await api('/api/processing/' + encodeURIComponent(b.dataset.retryJob) + '/retry', { method: 'POST', body: '{}' }); await loadActivity(); }
     catch (err) { toast(err.message); b.disabled = false; }
   }));
-  $('#run-list').innerHTML = runs.length ? `<table><tr><th>Run</th><th>State</th><th>Steps</th><th>Started</th></tr>${runs.map((r) => `<tr>
-    <td class="mono">${esc(r.id.slice(0, 14))}...</td>
-    <td>${esc(r.state)}</td>
-    <td>${(r.steps || []).map((s) => `<span class="step ${s.ok === false ? 'fail' : 'ok'}">${esc(s.name)}</span>`).join('')}</td>
+  const eventsById = Object.fromEntries(events.map((e) => [e.id, e]));
+  const STATE_LABEL = { done: ['Processed', 'ok'], approval_pending: ['Waiting for your review', 'warn'], failed: ['Failed', 'bad'], blocked: ['Stopped for safety', 'bad'] };
+  const STEP_LABEL = { extract: 'read message', calendar: 'checked availability', draft: 'prepared reply', verify: 'checked draft', policy: 'safety review', done: 'finished' };
+  $('#run-list').innerHTML = runs.length ? `<table><tr><th>Message</th><th>Status</th><th>What happened</th><th>Started</th></tr>${runs.map((r) => {
+    const ev = eventsById[r.eventId];
+    const label = ev ? (ev.subject || ev.from || 'A message') : 'A message';
+    const [stateText, stateTone] = STATE_LABEL[r.state] || [r.state, 'info'];
+    return `<tr>
+    <td>${esc(label)}</td>
+    <td><span class="flag ${stateTone}">${esc(stateText)}</span></td>
+    <td>${(r.steps || []).map((s) => `<span class="step ${s.ok === false ? 'fail' : 'ok'}">${esc(STEP_LABEL[s.name] || s.name)}</span>`).join('')}</td>
     <td>${esc(fmtTime(r.createdAt))}</td>
-  </tr>`).join('')}</table>` : '<div class="empty">No runs yet.</div>';
+  </tr>`;}).join('')}</table>` : '<div class="empty">No activity yet. Processed messages will appear here.</div>';
   $('#event-list').innerHTML = events.length ? `<table><tr><th>From</th><th>Subject</th><th>Source</th><th>Received</th></tr>${events.map((e) => `<tr>
     <td>${esc(e.from)}</td><td>${esc(e.subject)}</td>
     <td>${e.demo ? '<span class="flag info">sample</span>' : 'gmail'}</td>
