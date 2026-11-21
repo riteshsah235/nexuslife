@@ -28,8 +28,11 @@ function levelAtLeast(level, other) {
 
 // Decide what may happen with a planned action.
 // Returns { verdict: 'auto'|'approval'|'blocked'|'none', reasons: [] }
-export function decide({ actionType, delegations = {}, sendEnabled = false, payload = {}, allowedRecipients = [] }) {
+export function decide({ actionType, delegations = {}, sendEnabled = false, payload = {}, allowedRecipients = [], demo = false }) {
   const meta = ACTION_TYPES[actionType];
+  const label = demo && actionType === 'draft.create'
+    ? 'Create draft (demo: recorded locally, nothing is sent to Gmail)'
+    : meta?.label;
   const reasons = [];
   if (!meta) return { verdict: 'blocked', reasons: [`unknown action type: ${actionType}`] };
 
@@ -57,10 +60,10 @@ export function decide({ actionType, delegations = {}, sendEnabled = false, payl
     }
   }
 
-  if (level === 'L4') return { verdict: 'blocked', reasons: [`${meta.label} is set to Never (L4)`] };
-  if (level === 'L0' || level === 'L1') return { verdict: 'none', reasons: [`${meta.label} runs read-only at ${level}; nothing to execute`] };
-  if (level === 'L2') return { verdict: 'approval', reasons: [`${meta.label} requires one-tap approval (L2)`] };
-  return { verdict: 'auto', reasons: [`${meta.label} runs automatically with an undo window (L3)`] };
+  if (level === 'L4') return { verdict: 'blocked', reasons: [`${label} is set to Never (L4)`] };
+  if (level === 'L0' || level === 'L1') return { verdict: 'none', reasons: [`${label} runs read-only at ${level}; nothing to execute`] };
+  if (level === 'L2') return { verdict: 'approval', reasons: [`${label} requires one-tap approval (L2)`] };
+  return { verdict: 'auto', reasons: [`${label} runs automatically with an undo window (L3)`] };
 }
 
 // PII minimization for text about to leave the machine (LLM inference).

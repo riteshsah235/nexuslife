@@ -66,8 +66,11 @@ safety rails as real code instead of promises.
   free, no unexpected links, deadline consistent with the extraction.
 - **One-tap approval cards** - the product's signature UI. Each card shows the
   source excerpt, summary, conflicts, free slots, policy reasons, verification
-  checks and an editable draft. Approving **creates a Gmail draft**. Sending is
-  disabled in this deployment and the `gmail.send` scope is not even requested.
+  checks and an editable draft. Approving **creates a Gmail draft** in live
+  mode; in demo mode it records the exact payload locally instead. Sending is
+  disabled in this deployment: send actions are blocked in code
+  (`SEND_ENABLED=false` plus the policy guard), and the `gmail.send` scope is
+  additionally not requested unless sending is enabled.
 - **Autonomy ladder** - per-action-type control from L0 (observe) to L4
   (never), with hard ceilings: money, deletion and first-time external
   recipients can never run unattended.

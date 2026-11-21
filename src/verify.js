@@ -3,7 +3,7 @@
 
 import { overlaps } from './chronos.js';
 
-export function verifyDraft({ draft, extraction, busy, threadParticipants, freeSlots }) {
+export function verifyDraft({ draft, extraction, busy, threadParticipants, freeSlots, busyLabel = 'calendar busy data' }) {
   const checks = [];
 
   // 1. Recipient must be an original thread participant.
@@ -30,7 +30,7 @@ export function verifyDraft({ draft, extraction, busy, threadParticipants, freeS
   checks.push({
     name: 'proposed_slots_free',
     ok: slotsFree,
-    detail: slotsFree ? `${(freeSlots || []).length} slot(s) re-checked against live busy data` : `stale slots: ${slotDetails.join('; ')}`,
+    detail: slotsFree ? `${(freeSlots || []).length} slot(s) re-checked against ${busyLabel}` : `stale slots: ${slotDetails.join('; ')}`,
   });
 
   // 3. The draft must not contain links or addresses that are not already in

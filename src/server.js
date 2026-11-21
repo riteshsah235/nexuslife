@@ -70,7 +70,8 @@ function getSession(req) {
 function setSession(res, userId) {
   const id = randomId('sess_').replaceAll('-', '');
   store.insert('sessions', { id, userId, createdAt: new Date().toISOString() });
-  res.setHeader('set-cookie', `nl_session=${id}.${hmacSign(config.sessionSecret, id)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`);
+  const secure = config.nodeEnv === 'production' ? '; Secure' : '';
+  res.setHeader('set-cookie', `nl_session=${id}.${hmacSign(config.sessionSecret, id)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${secure}`);
 }
 
 function requireSession(req, res) {

@@ -81,7 +81,11 @@ export async function runEvent({ store, audit, config, services, event }) {
 
     // 4. Verify against live data.
     const freshBusy = mergeBusy(await getBusyRanges(services, event));
-    const verification = verifyDraft({ draft, extraction, busy: freshBusy, threadParticipants, freeSlots });
+    const isDemo = config.mode() === 'demo';
+    const verification = verifyDraft({
+      draft, extraction, busy: freshBusy, threadParticipants, freeSlots,
+      busyLabel: isDemo ? 'sample busy data' : 'your live calendar',
+    });
     step('verify', { ok: verification.ok, checks: verification.checks });
 
     // 5. Policy.
@@ -91,6 +95,7 @@ export async function runEvent({ store, audit, config, services, event }) {
       actionType,
       delegations,
       sendEnabled: config.sendEnabled,
+      demo: isDemo,
       payload: { to: draft.to },
       allowedRecipients: threadParticipants,
     });

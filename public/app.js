@@ -148,7 +148,7 @@ function cardHtml(a) {
     </div>
     <div class="source"><strong>Source excerpt</strong> (${a.sourceEvent?.demo ? 'sample' : 'inbox'}): ${esc(a.sourceEvent?.snippet || '')}</div>
     ${a.status === 'pending' ? `<div class="card-actions">
-      <button class="ok" data-approve="${a.id}">Approve &amp; create Gmail draft</button>
+      <button class="ok" data-approve="${a.id}">${state.status?.mode === 'live' ? 'Approve &amp; create Gmail draft' : 'Approve &amp; record draft (sample only, nothing sent)'}</button>
       <button class="danger ghost" data-reject="${a.id}">Reject</button>
     </div>` : ''}
   </div>`;
