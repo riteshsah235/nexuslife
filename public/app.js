@@ -33,6 +33,7 @@ function fmtTime(iso) {
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
     state.tab = btn.dataset.tab;
+    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-current', b === btn ? 'page' : 'false')); 
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b === btn));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${state.tab}`));
     loadTab();
@@ -64,11 +65,15 @@ async function loadStatus() {
   const chip = $('#mode-chip');
   if (state.status.mode === 'live') { chip.textContent = 'LIVE'; chip.className = 'chip live'; }
   else { chip.textContent = 'DEMO - sample mail'; chip.className = 'chip demo'; }
-  $('#user-chip').textContent = state.status.signedIn ? (state.status.connection?.email || 'signed in') : '';
-  $('#ingest').textContent = state.status.mode === 'live' ? 'Sync inbox' : 'Run the sample inbox';
+  $('#user-chip').textContent = state.status.mode === 'live' && state.status.signedIn ? (state.status.connection?.email || 'Signed in') : '';
+  $('#ingest').innerHTML = state.status.mode === 'live' ? 'Sync inbox <span>↗</span>' : 'Run sample inbox <span>↗</span>';
+  $('#demo-notice').classList.toggle('hidden', state.status.mode !== 'demo');
+  $('#metric-source').textContent = state.status.mode === 'demo' ? 'sample messages' : 'inbox messages';
+  $('#rail-connection').textContent = state.status.connection ? 'Google connected' : 'Sample workspace';
+  $('#rail-connection-copy').textContent = state.status.connection ? 'Your Google account is connected. Sending stays disabled.' : 'Google is not connected. Only sample data is in use.';
   $('#approvals-hint').textContent = state.status.mode === 'live'
-    ? 'New mail is triaged, checked against your calendar, and drafted. Nothing is sent here - approvals create Gmail drafts. Sending stays disabled in this deployment.'
-    : 'Demo mode runs the full pipeline on bundled sample mail (including a prompt-injection attempt) with sample calendar data. No real account is touched.';
+    ? 'Prepared replies, with their sources and calendar checks. Review before creating a Gmail draft. Nothing is sent.'
+    : 'Explore the workflow with sample mail and calendar data. Approvals record sample drafts only. Nothing goes to Gmail.';
   $('#memory-text').disabled = state.status.mode === 'demo';
   $('#memory-form button').disabled = state.status.mode === 'demo';
   if (state.status.mode === 'demo') $('#memory-text').placeholder = 'Personal memory entry is disabled in this shared demo';
@@ -77,6 +82,8 @@ async function loadStatus() {
 }
 
 $('#ingest').addEventListener('click', async () => {
+  $('#ingest').disabled = true;
+  $('#ingest').setAttribute('aria-busy', 'true');
   try {
     if (state.status.mode === 'demo' && !state.status.signedIn) await api('/api/demo/start', { method: 'POST', body: '{}' });
     const result = state.status.mode === 'live'
@@ -86,6 +93,7 @@ $('#ingest').addEventListener('click', async () => {
     await loadStatus();
     await loadApprovals();
   } catch (err) { toast(err.message); }
+  finally { $('#ingest').disabled = false; $('#ingest').removeAttribute('aria-busy'); }
 });
 
 $('#killswitch').addEventListener('click', async () => {
@@ -100,12 +108,14 @@ $('#killswitch').addEventListener('click', async () => {
 
 // ---------- approvals ----------
 async function loadApprovals() {
-  const { approvals } = await api('/api/approvals');
+  const [{ approvals }, { events }] = await Promise.all([api('/api/approvals'), api('/api/events')]);
   const pending = approvals.filter((a) => a.status === 'pending');
   $('#pending-count').textContent = pending.length || '';
+  $('#metric-pending').textContent = pending.length;
+  $('#metric-processed').textContent = events.length;
   const list = $('#approval-list');
   if (!approvals.length) {
-    list.innerHTML = '<div class="empty">No approval cards yet. Run the pipeline above.</div>';
+    list.innerHTML = '<div class="empty"><span class="empty-mark" aria-hidden="true">✳</span><strong>A clearer next step starts here.</strong><p>Run the sample inbox to see messages become reviewable drafts.<br>No real account is touched.</p></div>';
     return;
   }
   list.innerHTML = approvals.map(cardHtml).join('');
@@ -123,24 +133,25 @@ function cardHtml(a) {
   if (a.sourceEvent?.demo) flags.push('<span class="flag info">sample data</span>');
   if (a.extractionSummary?.injectionSuspected) flags.push('<span class="flag bad">injection suspected - treated as data</span>');
   if (a.extractionSummary?.deadline) flags.push(`<span class="flag warn">deadline ${esc(new Date(a.extractionSummary.deadline).toLocaleDateString())}</span>`);
-  flags.push(v.ok ? '<span class="flag ok">verified</span>' : '<span class="flag warn">unverified</span>');
+  flags.push(v.ok ? '<span class="flag ok">Checks passed</span>' : '<span class="flag warn">unverified</span>');
   const statusFlag = a.status === 'pending' ? '' : `<span class="flag ${a.status === 'rejected' ? 'bad' : 'ok'}">${esc(a.status)}</span>`;
 
-  const checks = (v.checks || []).map((c) => `<li class="${c.ok ? 'ok' : 'fail'}">${esc(c.name)} - ${esc(c.detail)}</li>`).join('');
+  const checkNames = { recipient_in_thread: 'Recipient matches the thread', proposed_slots_free: 'Calendar availability', no_new_links: 'No unexpected links', deadline_consistent: 'Deadline check' };
+  const checks = (v.checks || []).map((c) => `<li class="${c.ok ? 'ok' : 'fail'}">${esc(checkNames[c.name] || c.name)}: ${esc(c.detail)}</li>`).join('');
   const slots = (a.freeSlots || []).map((s) => `<span class="flag ok">${esc(fmtTime(s.start))}</span>`).join('');
   const conflicts = (a.conflicts || []).map((c) => `<span class="flag warn">clashes: ${esc(fmtTime(c.start))}</span>`).join('');
 
   return `<div class="card ${a.status === 'pending' ? '' : 'done'}">
-    <h4>${esc(a.sourceEvent?.subject || '(no subject)')}</h4>
-    <div class="meta">from ${esc(a.sourceEvent?.from || '')} &middot; ${esc(fmtTime(a.sourceEvent?.date))} &middot; action: ${esc(a.actionType)}</div>
-    <div>${flags.join('')}${statusFlag}</div>
+    <div class="card-head"><span class="sender-avatar" aria-hidden="true">${esc((a.sourceEvent?.from || 'N').charAt(0).toUpperCase())}</span><div><h4>${esc(a.sourceEvent?.subject || '(no subject)')}</h4>
+    <div class="meta">${esc(a.sourceEvent?.from || '')} &middot; ${esc(fmtTime(a.sourceEvent?.date))}</div></div></div>
+    <div class="flags">${flags.join('')}${statusFlag}</div>
     <dl class="kv">
       <dt>Summary</dt><dd>${esc(a.extractionSummary?.summary || '')}</dd>
       ${conflicts ? `<dt>Conflict</dt><dd>${conflicts}</dd>` : ''}
       ${slots ? `<dt>Free slots</dt><dd>${slots}</dd>` : ''}
       <dt>Policy</dt><dd>${esc((a.policy?.reasons || []).join('; '))}</dd>
     </dl>
-    <ul class="checks">${checks}</ul>
+    <details class="checks-disclosure"><summary>${v.checks.filter(c => c.ok).length} of ${v.checks.length} checks passed. View details</summary><ul class="checks">${checks}</ul></details>
     <div class="draft-box">
       <button class="ghost" data-edit="${a.id}" type="button">${a.status === 'pending' ? 'Review / edit draft' : 'View draft'}</button>
       <div id="draftbox-${a.id}" style="display:none; margin-top:10px;">
@@ -151,9 +162,9 @@ function cardHtml(a) {
     </div>
     <div class="source"><strong>Source excerpt</strong> (${a.sourceEvent?.demo ? 'sample' : 'inbox'}): ${esc(a.sourceEvent?.snippet || '')}</div>
     ${a.status === 'pending' ? `<div class="card-actions">
-      <button class="ok" data-approve="${a.id}">${state.status?.mode === 'live' ? 'Approve &amp; create Gmail draft' : 'Approve &amp; record draft (sample only, nothing sent)'}</button>
+      <button class="ok" data-approve="${a.id}">${state.status?.mode === 'live' ? 'Approve Gmail draft' : 'Approve sample draft'} <span>↗</span></button>
       <button class="danger ghost" data-reject="${a.id}">Reject</button>
-    </div>` : ''}
+    </div><div class="action-note">${state.status?.mode === 'live' ? 'Creates a draft in Gmail. Does not send.' : 'Sample only. Recorded in this demo, nothing sent to Gmail.'}</div>` : ''}
   </div>`;
 }
 
@@ -165,7 +176,7 @@ async function approve(id) {
       method: 'POST',
       body: JSON.stringify({ draft: subject !== undefined ? { subject, bodyText } : undefined }),
     });
-    toast(result.approval?.status === 'executed' ? 'Approved. Draft created (nothing sent).' : 'Approved.');
+    toast(state.status.mode === 'demo' ? 'Sample draft recorded. Nothing sent to Gmail.' : 'Gmail draft created. Nothing sent.');
     await loadApprovals();
   } catch (err) { toast(err.message); }
 }
@@ -233,13 +244,14 @@ $('#memory-form').addEventListener('submit', async (e) => {
 
 // ---------- settings ----------
 const LEVEL_OPTIONS = ['L0', 'L1', 'L2', 'L3', 'L4'];
-const LEVEL_LABEL = { L0: 'L0 observe', L1: 'L1 suggest', L2: 'L2 approve', L3: 'L3 auto+undo', L4: 'L4 never' };
+const LEVEL_LABEL = { L0: 'L0 · Observe', L1: 'L1 · Suggest', L2: 'L2 · Approve', L3: 'L3 · Automatic', L4: 'L4 · Never' };
 
 async function loadSettings() {
   const { levels } = await api('/api/delegations');
   const meta = await api('/api/status');
+  const actionNames = { 'calendar.read': 'Read calendar', 'mail.read': 'Read mail', 'draft.create': 'Create a draft', 'email.send': 'Send email (not connected)', 'archive.email': 'Archive mail (not connected)', 'delete.email': 'Delete mail (not connected)', payment: 'Payments (not connected)', 'share.external': 'External sharing (not connected)' };
   const rows = Object.entries(levels).map(([type, level]) => `<div class="delegation-row">
-    <div><strong>${esc(type)}</strong></div>
+    <div><strong>${esc(actionNames[type] || type)}</strong></div>
     <select data-del="${esc(type)}">${LEVEL_OPTIONS.map((l) => `<option value="${l}" ${l === level ? 'selected' : ''}>${LEVEL_LABEL[l]}</option>`).join('')}</select>
   </div>`).join('');
   $('#delegation-list').innerHTML = rows + '<div style="margin-top:12px"><button class="primary" id="save-del">Save autonomy levels</button></div>';
@@ -253,9 +265,20 @@ async function loadSettings() {
   const conn = meta.connection;
   $('#connection-info').innerHTML = conn
     ? `<div class="card"><div class="kv"><dt>Provider</dt><dd>Google</dd><dt>Account</dt><dd>${esc(conn.email)}</dd><dt>Scopes</dt><dd class="mono">${esc(conn.scopes.join(' '))}</dd></div></div>`
-    : `<div class="empty">${meta.googleConfigured ? 'Not connected. <a href="/api/auth/google/start">Sign in with Google</a>' : 'Google OAuth is not configured on this deployment. The app is running on sample mail. See the README for setup.'}</div>`;
+    : `<div class="empty">${meta.googleConfigured ? 'Not connected. <a href="/api/auth/google/start">Sign in with Google</a>' : 'Not connected. This is a shared sample workspace. Private Google access stays disabled until durable storage and account setup are ready.'}</div>`;
 }
 
+// Presentation preferences never contain account or workspace data.
+try { document.body.classList.toggle('dark', localStorage.getItem('nexuslife-theme') === 'dark'); } catch {}
+function syncThemeButton() {
+  $('#theme-toggle').setAttribute('aria-label', document.body.classList.contains('dark') ? 'Switch to light theme' : 'Switch to dark theme');
+}
+syncThemeButton();
+$('#theme-toggle').addEventListener('click', () => {
+  document.body.classList.toggle('dark'); syncThemeButton();
+  try { localStorage.setItem('nexuslife-theme', document.body.classList.contains('dark') ? 'dark' : 'light'); } catch {}
+});
+document.querySelectorAll('[data-open-settings]').forEach(b => b.addEventListener('click', () => document.querySelector('[data-tab=settings]').click()));
 // ---------- boot ----------
 (async () => {
   await loadStatus();
