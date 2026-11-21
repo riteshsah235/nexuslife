@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1020">
+<title>NexusLife</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236d5cff'/%3E%3Cpath d='M10 22V10l12 12V10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">N</span>
+    <div>
+      <h1>NexusLife</h1>
+      <p class="tagline">An AI chief of staff you can audit, and switch off in one tap.</p>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span id="mode-chip" class="chip">loading</span>
+    <span id="user-chip" class="chip subtle"></span>
+    <button id="killswitch" class="danger ghost" title="Revoke Google access, cancel queued actions">Kill switch</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="approvals">Approvals <span id="pending-count" class="badge"></span></button>
+  <button class="tab" data-tab="activity">Activity</button>
+  <button class="tab" data-tab="audit">Audit trail</button>
+  <button class="tab" data-tab="memory">Memory</button>
+  <button class="tab" data-tab="settings">Settings</button>
+</nav>
+
+<main>
+  <section id="panel-approvals" class="panel active">
+    <div class="panel-head">
+      <h2>Approval queue</h2>
+      <div>
+        <button id="ingest" class="primary"></button>
+      </div>
+    </div>
+    <p class="hint" id="approvals-hint"></p>
+    <div id="approval-list" class="cards"></div>
+  </section>
+
+  <section id="panel-activity" class="panel">
+    <div class="panel-head"><h2>Pipeline activity</h2></div>
+    <div id="run-list"></div>
+    <h3 class="subhead">Ingested mail</h3>
+    <div id="event-list"></div>
+  </section>
+
+  <section id="panel-audit" class="panel">
+    <div class="panel-head">
+      <h2>Tamper-evident audit trail</h2>
+      <span id="audit-status" class="chip"></span>
+    </div>
+    <div id="audit-list"></div>
+  </section>
+
+  <section id="panel-memory" class="panel">
+    <div class="panel-head"><h2>Memory</h2></div>
+    <p class="hint">Everything here is user-visible and editable. Entries are encrypted at rest with your data key.</p>
+    <form id="memory-form" class="row">
+      <input id="memory-text" type="text" maxlength="1000" placeholder="e.g. Prefer viva slots after 6 PM IST" required>
+      <button class="primary" type="submit">Remember</button>
+    </form>
+    <div id="memory-list"></div>
+  </section>
+
+  <section id="panel-settings" class="panel">
+    <div class="panel-head"><h2>Autonomy settings</h2></div>
+    <p class="hint">L0 observe &middot; L1 suggest &middot; L2 approve &middot; L3 auto with undo window &middot; L4 never. Money, deletion and first-time external recipients can never exceed L2. Sending is <strong id="send-state"></strong> in this deployment.</p>
+    <div id="delegation-list"></div>
+    <h3 class="subhead">Connection</h3>
+    <div id="connection-info"></div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>NexusLife &middot; Personal AI operating layer &middot; private MVP</p>
+  <p>&copy; 2026 Ritesh. All rights reserved.</p>
+</footer>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>

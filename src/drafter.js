@@ -1,0 +1,66 @@
+// Drafter: produces the reply the approval card will show. Recipients come
+// from the event's own thread metadata (never from extracted text). LLM when
+// configured; a deterministic template otherwise.
+
+import { llmDraft } from './llm/provider.js';
+
+function fmtSlot(iso, tzOffsetMin = 330) {
+  const d = new Date(Date.parse(iso) + tzOffsetMin * 60000);
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  let h = d.getUTCHours();
+  const m = String(d.getUTCMinutes()).padStart(2, '0');
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${days[d.getUTCDay()]} ${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${h}:${m} ${ap}`;
+}
+
+export async function draftReply(config, { extraction, conflicts, freeSlots, senderEmail, senderName, subject, userName = 'Ritesh', tzOffsetMin = 330 }) {
+  const slotLines = freeSlots.map((s, i) => `${i + 1}. ${fmtSlot(s.start, tzOffsetMin)}`);
+  const conflictNote = conflicts.length
+    ? `Unfortunately ${fmtSlot(conflicts[0].start, tzOffsetMin)} clashes with an existing commitment.`
+    : '';
+
+  const facts = {
+    originalSubject: subject || '',
+    senderName: senderName || null,
+    summary: extraction.summary,
+    theirDeadline: extraction.deadline,
+    conflictingProposedTime: conflicts.length ? conflicts[0].start : null,
+    alternativeSlots: freeSlots.map((s) => fmtSlot(s.start, tzOffsetMin)),
+    signOffName: userName,
+  };
+
+  let draft = null;
+  try {
+    const raw = await llmDraft(config, facts);
+    if (raw) {
+      const jsonStart = raw.indexOf('{');
+      const parsed = JSON.parse(jsonStart >= 0 ? raw.slice(jsonStart) : raw);
+      if (parsed && typeof parsed.bodyText === 'string') {
+        draft = { subject: String(parsed.subject || '').slice(0, 200), bodyText: parsed.bodyText.slice(0, 4000), generator: config.llmProvider };
+      }
+    }
+  } catch { draft = null; }
+
+  if (!draft) {
+    const greet = senderName ? `Hi ${senderName.split(' ')[0]},` : 'Hi,';
+    const lines = [greet, '', `Thanks for your email${subject ? ` about "${subject}"` : ''}.`];
+    if (conflictNote) lines.push('', conflictNote);
+    if (slotLines.length) lines.push('', 'Would any of these times work instead?', ...slotLines);
+    if (extraction.deadline) lines.push('', `I have noted the deadline of ${fmtSlot(extraction.deadline, tzOffsetMin)}.`);
+    lines.push('', 'Best,', userName);
+    draft = {
+      subject: subject ? `Re: ${subject.replace(/^Re:\s*/i, '')}` : 'Re: your email',
+      bodyText: lines.join('\n'),
+      generator: 'template',
+    };
+  }
+
+  return {
+    to: [senderEmail].filter(Boolean),
+    subject: draft.subject,
+    bodyText: draft.bodyText,
+    generator: draft.generator,
+  };
+}

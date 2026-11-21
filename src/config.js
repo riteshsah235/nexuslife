@@ -1,0 +1,59 @@
+import crypto from 'node:crypto';
+
+function bool(value, fallback = false) {
+  if (value === undefined || value === null || value === '') return fallback;
+  return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
+}
+
+function int(value, fallback) {
+  const n = Number.parseInt(value, 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export function loadConfig(env = process.env) {
+  const port = int(env.PORT, 3000);
+  const googleConfigured = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  const sendEnabled = bool(env.SEND_ENABLED, false);
+  return {
+    port,
+    baseUrl: env.BASE_URL || `http://localhost:${port}`,
+    sessionSecret: env.SESSION_SECRET || '',
+    masterKey: env.MASTER_KEY || '',
+    dataDir: env.DATA_DIR || new URL('../data', import.meta.url).pathname,
+    nodeEnv: env.NODE_ENV || 'development',
+
+    googleClientId: env.GOOGLE_CLIENT_ID || '',
+    googleClientSecret: env.GOOGLE_CLIENT_SECRET || '',
+    googleConfigured,
+    enableDrafts: bool(env.ENABLE_DRAFTS, true),
+    sendEnabled,
+
+    llmProvider: (env.LLM_PROVIDER || 'heuristic').toLowerCase(),
+    anthropicApiKey: env.ANTHROPIC_API_KEY || '',
+    anthropicModel: env.ANTHROPIC_MODEL || 'claude-haiku-4-5',
+    openaiApiKey: env.OPENAI_API_KEY || '',
+    openaiModel: env.OPENAI_MODEL || 'gpt-4.1-mini',
+    openaiBaseUrl: env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
+
+    undoWindowMinutes: int(env.UNDO_WINDOW_MINUTES, 10),
+    tzOffsetMinutes: int(env.TZ_OFFSET_MINUTES, 330),
+
+    // OAuth scopes. gmail.send is requested only when sending is enabled;
+    // enabling SEND_ENABLED later therefore requires a fresh consent.
+    googleScopes() {
+      const scopes = ['openid', 'email', 'profile',
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/calendar.readonly'];
+      if (this.enableDrafts) scopes.push('https://www.googleapis.com/auth/gmail.compose');
+      if (this.sendEnabled) scopes.push('https://www.googleapis.com/auth/gmail.send');
+      return scopes;
+    },
+    mode() {
+      return this.googleConfigured ? 'live' : 'demo';
+    },
+  };
+}
+
+export function randomId(prefix = '') {
+  return prefix + crypto.randomUUID();
+}

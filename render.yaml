@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: nexuslife
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm install
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: MASTER_KEY
+        generateValue: true

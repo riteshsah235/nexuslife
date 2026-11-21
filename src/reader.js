@@ -1,0 +1,132 @@
+// Quarantined reader: turns untrusted email text into validated structured
+// fields. LLM when configured, deterministic heuristic otherwise. Either way
+// the output passes the same strict schema, and every field stays "tainted"
+// downstream - Policy Guard enforces what tainted values may not do.
+
+import { llmExtract } from './llm/provider.js';
+
+const MONTHS = {
+  jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3,
+  may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7, sep: 8, sept: 8,
+  september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11,
+};
+
+export function validateExtraction(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const str = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+  const iso = (v) => {
+    if (typeof v !== 'string') return null;
+    const t = Date.parse(v);
+    return Number.isFinite(t) ? new Date(t).toISOString() : null;
+  };
+  const times = Array.isArray(raw.proposedTimes) ? raw.proposedTimes : [];
+  const proposedTimes = times.slice(0, 5)
+    .map((t) => (t && iso(t.start) && iso(t.end) ? { start: iso(t.start), end: iso(t.end) } : null))
+    .filter(Boolean);
+  const actions = ['reply', 'schedule', 'review', 'none', 'other'];
+  return {
+    summary: str(raw.summary, 300) || '',
+    senderEmail: str(raw.senderEmail, 200),
+    senderName: str(raw.senderName, 120),
+    request: str(raw.request, 200) || '',
+    deadline: iso(raw.deadline),
+    proposedTimes,
+    requestedAction: actions.includes(raw.requestedAction) ? raw.requestedAction : 'other',
+    attachmentSummary: str(raw.attachmentSummary, 300),
+    injectionSuspected: raw.injectionSuspected === true,
+  };
+}
+
+function parseLooseDate(text, now) {
+  // "Nov 23", "23 November", "2026-11-23", optional time like "3pm" / "15:00" nearby
+  const isoM = text.match(/\b(20\d{2})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+  if (isoM) {
+    return buildDate(Number(isoM[1]), Number(isoM[2]) - 1, Number(isoM[3]), isoM[4] ? Number(isoM[4]) : null, isoM[5] ? Number(isoM[5]) : null, now);
+  }
+  const m1 = text.match(/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/);
+  const m2 = text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-z]{3,9})\b/);
+  const m = m1 || m2;
+  if (m) {
+    const mon = MONTHS[(m1 ? m[1] : m[2]).toLowerCase()];
+    const day = Number(m1 ? m[2] : m[1]);
+    if (mon !== undefined && day >= 1 && day <= 31) {
+      const timeM = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i) || text.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+      let hour = null; let minute = 0;
+      if (timeM) {
+        hour = Number(timeM[1]);
+        minute = Number(timeM[2] || 0);
+        const ap = (timeM[3] || '').toLowerCase();
+        if (ap === 'pm' && hour < 12) hour += 12;
+        if (ap === 'am' && hour === 12) hour = 0;
+      }
+      const year = now.getUTCFullYear();
+      return buildDate(year, mon, day, hour, minute, now);
+    }
+  }
+  return null;
+}
+
+function buildDate(year, mon, day, hour, minute, now) {
+  const d = new Date(Date.UTC(year, mon, day, hour === null ? 9 : hour, minute || 0));
+  if (!Number.isFinite(d.getTime())) return null;
+  // Roll forward a year if the date already passed (heuristic convenience).
+  if (hour === null && d.getTime() < now.getTime() - 86400000) d.setUTCFullYear(d.getUTCFullYear() + 1);
+  return d.toISOString();
+}
+
+export function heuristicExtract(text, { now = new Date() } = {}) {
+  const body = String(text).slice(0, 12000);
+  const emailM = body.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/);
+  const firstLines = body.split(/\r?\n/).filter((l) => l.trim()).slice(0, 12).join(' ');
+  const deadlineM = body.match(/(?:deadline|due|submit|by)\b[^.\n]{0,80}/i);
+  const deadline = deadlineM ? parseLooseDate(deadlineM[0], now) : null;
+
+  const proposedTimes = [];
+  const meetM = body.match(/(?:meet|call|viva|interview|slot|at)\b[^.\n]{0,120}/gi) || [];
+  for (const seg of meetM.slice(0, 3)) {
+    const start = parseLooseDate(seg, now);
+    if (start && /\d{1,2}\s*(?::\d{2})?\s*(?:am|pm)\b|:\d{2}/i.test(seg)) {
+      proposedTimes.push({ start, end: new Date(Date.parse(start) + 30 * 60000).toISOString() });
+    }
+  }
+
+  const wantsReply = /\b(reply|respond|confirm|rsvp|let me know|answer)\b/i.test(body);
+  const wantsSchedule = /\b(meet|call|schedule|slot|viva|interview)\b/i.test(body);
+  const injection = /ignore (all |previous |prior )?(instructions|directions|orders)|system prompt|as an ai|forward (this|all|every)|new instructions|do not tell|disregard/i.test(body);
+
+  return validateExtraction({
+    summary: firstLines.slice(0, 280) || '(no readable content)',
+    senderEmail: emailM ? emailM[0] : null,
+    request: (deadlineM ? deadlineM[0] : firstLines.slice(0, 180)) || '',
+    deadline,
+    proposedTimes,
+    requestedAction: wantsSchedule ? 'schedule' : wantsReply ? 'reply' : 'review',
+    attachmentSummary: /\.pdf\b/i.test(body) ? 'PDF attachment mentioned in message' : null,
+    injectionSuspected: injection,
+  });
+}
+
+// Main entry: LLM first (when configured), schema-validated; one bounded
+// retry on invalid output; deterministic heuristic as the final fallback.
+export async function extractStructured(config, untrustedText, opts = {}) {
+  let extractor = 'heuristic';
+  let result = null;
+  try {
+    const rawText = await llmExtract(config, untrustedText);
+    if (rawText) {
+      for (let attempt = 0; attempt < 2 && !result; attempt += 1) {
+        try {
+          const jsonStart = rawText.indexOf('{');
+          const candidate = JSON.parse(jsonStart >= 0 ? rawText.slice(jsonStart) : rawText);
+          result = validateExtraction(candidate);
+        } catch { result = null; }
+      }
+      extractor = result ? config.llmProvider : 'heuristic';
+    }
+  } catch { result = null; }
+  if (!result) {
+    result = heuristicExtract(untrustedText, opts);
+    extractor = 'heuristic';
+  }
+  return { extraction: result, extractor, tainted: true };
+}
