@@ -20,7 +20,7 @@ export async function getBusyRanges(services, event) {
 }
 
 export async function runEvent({ store, audit, config, services, event }) {
-  const [run, created] = store.insertOnce('runs', { eventId: event.id }, {
+  const [run, created] = store.insertOnce('runs', { eventId: event.id, userId: event.userId }, {
     id: randomId('run-'),
     eventId: event.id,
     userId: event.userId,
@@ -151,6 +151,9 @@ export async function runEvent({ store, audit, config, services, event }) {
 export async function executeApproval({ store, audit, config, services, cardId, approvedBy, editedDraft }) {
   const card = store.get('approvals', cardId);
   if (!card) throw new Error('approval not found');
+  if (approvedBy !== card.userId && approvedBy !== 'auto-L3') throw new Error('approval owner mismatch');
+  if (card.status === 'rejected') throw new Error('approval was rejected');
+  if (config.mode() === 'live' && !store.findOne('connections', c => c.userId === card.userId && c.status === 'active')) throw new Error('Live approval requires an active Google connection');
   if (card.status === 'executed') return card;
 
   const draft = editedDraft || card.draft;
@@ -169,7 +172,8 @@ export async function executeApproval({ store, audit, config, services, cardId, 
   if (!created && action.status !== 'queued') return card;
 
   if (card.actionType === 'draft.create') {
-    if (services.createDraft && store.findOne('connections', (c) => c.userId === card.userId && c.status === 'active')) {
+    if (config.mode() === 'live') {
+      if (!services.createDraft) throw new Error('Live draft service unavailable');
       const result = await services.createDraft(card.userId, draft, store.get('events', store.get('runs', card.runId)?.eventId));
       store.update('actions', action.id, { status: 'done', result: { draftId: result?.id || null } });
       audit.append(card.userId, 'gmail.draft.created', { approvalId: card.id, draftId: result?.id || null });

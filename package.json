@@ -12,5 +12,8 @@
     "dev": "node --watch src/server.js",
     "test": "node --test test/*.test.js"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.17"
+  }
 }

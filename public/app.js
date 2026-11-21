@@ -4,7 +4,7 @@ const state = { status: null, tab: 'approvals' };
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-nexuslife-request': '1' },
     ...options,
   });
   const data = await res.json().catch(() => ({}));
@@ -69,6 +69,9 @@ async function loadStatus() {
   $('#approvals-hint').textContent = state.status.mode === 'live'
     ? 'New mail is triaged, checked against your calendar, and drafted. Nothing is sent here - approvals create Gmail drafts. Sending stays disabled in this deployment.'
     : 'Demo mode runs the full pipeline on bundled sample mail (including a prompt-injection attempt) with sample calendar data. No real account is touched.';
+  $('#memory-text').disabled = state.status.mode === 'demo';
+  $('#memory-form button').disabled = state.status.mode === 'demo';
+  if (state.status.mode === 'demo') $('#memory-text').placeholder = 'Personal memory entry is disabled in this shared demo';
   $('#send-state').textContent = state.status.sendEnabled ? 'enabled' : 'disabled';
   $('#killswitch').style.display = state.status.connection ? '' : 'none';
 }

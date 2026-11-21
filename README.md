@@ -5,7 +5,7 @@
 ![Version](https://img.shields.io/badge/version-0.1.0-6d5cff)
 ![Node](https://img.shields.io/badge/node-%3E%3D22-43d3a0)
 ![Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-43d3a0)
-![Tests](https://img.shields.io/badge/tests-30%20passing-43d3a0)
+![Tests](https://img.shields.io/badge/tests-49%20passing-43d3a0)
 ![License](https://img.shields.io/badge/license-all%20rights%20reserved-f2b04e)
 
 **Live demo (Render free tier): https://nexuslife-dg8a.onrender.com**
@@ -150,7 +150,7 @@ nexuslife/
 │       ├── oauth.js        # OAuth 2.0 with PKCE, refresh, revocation
 │       ├── gmail.js        # Read-only mail fetch + draft creation (+ gated send)
 │       └── calendar.js     # Read-only busy lookup
-├── test/                   # 30 tests: unit + red-team corpus + end-to-end pipeline
+├── test/                   # 49 tests: unit + red-team corpus + end-to-end pipeline
 ├── .env.example
 ├── render.yaml             # Render Blueprint (free plan)
 ├── LICENSE                 # All rights reserved
@@ -174,7 +174,7 @@ sample workspace. Press **Run the sample inbox** to watch the pipeline build
 approval cards.
 
 ```bash
-npm test     # 30 tests, including the prompt-injection corpus
+npm test     # 49 tests, including the prompt-injection corpus
 npm run dev  # auto-restart on file changes
 ```
 
@@ -192,7 +192,7 @@ safe default; with no variables set the app runs in demo mode.
 | `DATA_DIR` | `./data` | JSON store location |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | empty | Your own Google OAuth client; empty = demo mode |
 | `ENABLE_DRAFTS` | `true` | Request the `gmail.compose` scope so approvals create drafts |
-| `SEND_ENABLED` | `false` | Master send switch. While `false`, send actions are blocked by policy **and** the `gmail.send` scope is never requested |
+| `SEND_ENABLED` | `false` | Must remain false. No send implementation is included; live startup rejects true |
 | `LLM_PROVIDER` | `heuristic` | `anthropic`, `openai`, or `heuristic` (deterministic, key-free) |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | - / `claude-haiku-4-5` | Quarantined reader + drafter via Claude |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` / `OPENAI_BASE_URL` | - / `gpt-4.1-mini` / default | Any OpenAI-compatible endpoint |
@@ -201,6 +201,14 @@ safe default; with no variables set the app runs in demo mode.
 
 ## Connecting real Gmail and Calendar
 
+**Not enabled in this release.** Connector code is implemented, but the
+server deliberately refuses live mode until the asynchronous Postgres store,
+transactional audit/action handling, restart recovery, and live acceptance
+tests are complete. Do not enter personal information into the shared demo.
+
+The following setup describes the later connection step, not a switch that
+is safe to flip today:
+
 NexusLife uses **your own Google Cloud OAuth client** - none is bundled.
 
 1. Create a project at <https://console.cloud.google.com>, enable the
@@ -208,12 +216,14 @@ NexusLife uses **your own Google Cloud OAuth client** - none is bundled.
 2. Create an OAuth 2.0 client (type *Web application*) with redirect URI
    `https://YOUR_HOST/api/auth/google/callback`.
 3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BASE_URL`, `SESSION_SECRET`
-   and `MASTER_KEY`, then restart and click **Sign in with Google**.
+   and `MASTER_KEY`, plus `ALLOWED_GOOGLE_EMAIL` bound to the approved account.
+   Live startup remains blocked until the durable-store integration is complete.
 
 Scope minimization is real in this build: the app requests
 `gmail.readonly`, `calendar.readonly` and (optionally) `gmail.compose`.
-It does **not** request `gmail.send` while sending is disabled, so enabling
-sending later requires a fresh consent.
+The `gmail.compose` scope itself permits sending as well as managing drafts.
+Absence of `gmail.send` is not a send barrier. This release has no send
+implementation or send endpoint; live startup rejects `SEND_ENABLED=true`.
 
 While the OAuth client is unverified, Google runs it in *testing mode*:
 only listed test users can connect and refresh tokens expire quickly. That
@@ -371,7 +381,7 @@ Stored as JSON collections under `DATA_DIR` (one file per collection).
 npm test
 ```
 
-30 tests across six files:
+49 tests including HTTP access-control, OAuth signature/nonce validation, and an embedded PostgreSQL adapter suite:
 
 - `chronos.test.js` - conflict detection, slot finding across IST working
   hours, fully-busy windows, busy-range merging
@@ -412,8 +422,9 @@ Notes:
   sync - live Gmail polling is best-effort on this plan, not an always-on
   guarantee.
 - The free plan's disk is ephemeral: the JSON store resets on redeploy or
-  restart. For persistence, attach a Render Disk and set `DATA_DIR` to its
-  mount path, or migrate to managed Postgres (the store layer isolates this).
+  restart. Do not use the JSON store for real mail on this host. The prepared
+  `pgStore.js` adapter is not yet wired to the server. A free external Postgres
+  service is the planned route; no paid disk or plan is needed for the demo.
 - Set `SESSION_SECRET` and `MASTER_KEY` as environment variables
   (`render.yaml` can generate them). Without a stable `MASTER_KEY`,
   encrypted tokens cannot survive restarts.
@@ -450,3 +461,20 @@ Notes:
 
 Built by [riteshsah235](https://github.com/riteshsah235). Private repository;
 &copy; 2026 Ritesh. All rights reserved.
+
+## Current hardening and database migration status
+
+Local tests cover signed session forgery and expiry, cross-user read/write
+rejection, explicit same-origin write checks, browser-bound expiring OAuth
+state, PKCE, and Google ID-token signature, issuer, audience, nonce and expiry
+validation. Reconnection preserves the existing per-user encryption key.
+Live mode requires a stable master key, stable session secret and explicit
+approved Google email. These checks are tested locally, not a security audit.
+
+The asynchronous Postgres adapter has parameterized queries and transactional
+read-modify-write operations. Its SQL tests run against embedded PostgreSQL
+(PGlite), not Neon. Remaining: server/audit async conversion, atomic approval
+claims and recovery after external side effects, verified TLS connection,
+real database restart tests and end-to-end acceptance on free hosting.
+The adapter requires the `pg` driver when wired. PGlite is a development-only
+test dependency. No database account has been created by this release.

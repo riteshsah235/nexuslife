@@ -14,7 +14,7 @@ export function newPkce() {
   return { verifier, challenge };
 }
 
-export function authUrl({ config, redirectUri, state, challenge }) {
+export function authUrl({ config, redirectUri, state, challenge, nonce }) {
   const params = new URLSearchParams({
     client_id: config.googleClientId,
     redirect_uri: redirectUri,
@@ -23,6 +23,7 @@ export function authUrl({ config, redirectUri, state, challenge }) {
     access_type: 'offline',
     prompt: 'consent',
     state,
+    nonce,
     code_challenge: challenge,
     code_challenge_method: 'S256',
   });

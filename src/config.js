@@ -22,6 +22,8 @@ export function loadConfig(env = process.env) {
     dataDir: env.DATA_DIR || new URL('../data', import.meta.url).pathname,
     nodeEnv: env.NODE_ENV || 'development',
 
+    allowedGoogleEmail: (env.ALLOWED_GOOGLE_EMAIL || '').toLowerCase(),
+    durableStoreReady: false, // enabled only by the verified database implementation
     googleClientId: env.GOOGLE_CLIENT_ID || '',
     googleClientSecret: env.GOOGLE_CLIENT_SECRET || '',
     googleConfigured,
@@ -38,8 +40,8 @@ export function loadConfig(env = process.env) {
     undoWindowMinutes: int(env.UNDO_WINDOW_MINUTES, 10),
     tzOffsetMinutes: int(env.TZ_OFFSET_MINUTES, 330),
 
-    // OAuth scopes. gmail.send is requested only when sending is enabled;
-    // enabling SEND_ENABLED later therefore requires a fresh consent.
+    // gmail.compose itself permits sending. Sending remains disabled by
+    // application design, not by the absence of gmail.send.
     googleScopes() {
       const scopes = ['openid', 'email', 'profile',
         'https://www.googleapis.com/auth/gmail.readonly',

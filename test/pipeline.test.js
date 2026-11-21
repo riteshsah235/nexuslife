@@ -84,3 +84,19 @@ test('every pipeline step lands in the audit trail and the chain verifies', asyn
   for (const t of ['run.extract', 'run.calendar', 'run.policy']) assert.ok(types.has(t), `missing ${t}`);
   assert.equal(audit.verify().ok, true);
 });
+
+test('live approval never falls back to recording a demo action', async () => {
+  const f = fresh();
+  const event = { ...demoEvents(f.userId)[0], userId: f.userId };
+  await runEvent({ ...f, event });
+  const card = f.store.findOne('approvals', () => true);
+  f.config.googleConfigured = true;
+  await assert.rejects(() => executeApproval({ ...f, cardId: card.id, approvedBy: f.userId }), /active Google connection/);
+  assert.equal(f.store.all('actions').length, 0);
+});
+test('approval execution rejects another user even outside HTTP routes', async () => {
+  const f = fresh();
+  await runEvent({ ...f, event: { ...demoEvents(f.userId)[0], userId: f.userId } });
+  const card = f.store.findOne('approvals', () => true);
+  await assert.rejects(() => executeApproval({ ...f, cardId: card.id, approvedBy: 'other-user' }), /owner mismatch/);
+});

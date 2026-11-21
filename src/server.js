@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { loadConfig, randomId } from './config.js';
 import { Store } from './store.js';
+import { safeEqual, readCookie, validWriteRequest, validOAuthState, validateLiveConfig, verifyGoogleIdToken } from './security.js';
 import { CryptoBox, hmacSign } from './cryptoBox.js';
 import { AuditLog } from './audit.js';
 import { runEvent, resumeRuns, executeApproval } from './orchestrator.js';
@@ -21,6 +22,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
 
 const config = loadConfig();
+validateLiveConfig(config);
 if (!config.sessionSecret) {
   config.sessionSecret = crypto.randomBytes(32).toString('hex');
   console.warn('[nexuslife] SESSION_SECRET not set; using an ephemeral secret (sessions reset on restart).');
@@ -61,9 +63,11 @@ function getSession(req) {
   const m = cookie.match(/(?:^|;\s*)nl_session=([A-Za-z0-9_\-.]+)/);
   if (!m) return null;
   const [id, sig] = m[1].split('.');
-  if (!id || !sig || hmacSign(config.sessionSecret, id) !== sig) return null;
+  if (!id || !sig || !safeEqual(hmacSign(config.sessionSecret, id), sig)) return null;
   const session = store.get('sessions', id);
-  if (!session) return null;
+  const age = session ? Date.now() - Date.parse(session.createdAt) : NaN;
+  if (!session || !Number.isFinite(age) || age < 0 || age > 604800000) return null;
+  if (config.mode() === 'live' && session.userId === DEMO_USER) return null;
   return session;
 }
 
@@ -111,9 +115,10 @@ async function liveAccessToken(userId) {
 
 const services = {
   async getBusy(event) {
-    if (event.demo || !config.googleConfigured) return demoBusy();
+    if (config.mode() === 'demo') return demoBusy();
+    if (event.demo) throw new Error('Sample event cannot use live services');
     const token = await liveAccessToken(event.userId);
-    if (!token) return [];
+    if (!token) throw new Error('No active Google connection for calendar verification');
     const now = Date.now();
     return calendar.listBusy(token, { timeMin: new Date(now).toISOString(), timeMax: new Date(now + 7 * 86400000).toISOString() });
   },
@@ -194,9 +199,12 @@ route('GET', '/api/auth/google/start', (req, res) => {
   if (!config.googleConfigured) return json(res, 400, { error: 'Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (see README).' });
   const { verifier, challenge } = oauth.newPkce();
   const state = crypto.randomBytes(16).toString('base64url');
-  store.insert('oauthStates', { id: state, verifier, createdAt: new Date().toISOString() });
+  const browserBinding = crypto.randomBytes(32).toString('base64url');
+  const nonce = crypto.randomBytes(32).toString('base64url');
+  store.insert('oauthStates', { id: state, verifier, browserBinding, nonce, createdAt: new Date().toISOString() });
+  res.setHeader('set-cookie', `nl_oauth=${browserBinding}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=600${config.nodeEnv === 'production' ? '; Secure' : ''}`);
   const redirectUri = `${config.baseUrl}/api/auth/google/callback`;
-  res.writeHead(302, { location: oauth.authUrl({ config, redirectUri, state, challenge }) });
+  res.writeHead(302, { location: oauth.authUrl({ config, redirectUri, state, challenge, nonce }) });
   res.end();
 });
 
@@ -204,7 +212,7 @@ route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
   const saved = state && store.get('oauthStates', state);
-  if (!code || !saved) return json(res, 400, { error: 'invalid OAuth callback' });
+  if (!code || !validOAuthState(saved, readCookie(req, 'nl_oauth'))) return json(res, 400, { error: 'invalid OAuth callback' });
   store.remove('oauthStates', (s) => s.id === state);
   try {
     const redirectUri = `${config.baseUrl}/api/auth/google/callback`;
@@ -212,9 +220,14 @@ route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
     if (!tokens.refresh_token) {
       return json(res, 400, { error: 'Google did not return a refresh token. Revoke app access in your Google account and sign in again.' });
     }
-    const idClaims = (() => { try { return JSON.parse(Buffer.from(tokens.id_token.split('.')[1], 'base64url').toString()); } catch { return {}; } })();
-    const userId = 'user-' + (idClaims.sub || crypto.randomBytes(8).toString('hex'));
-    const dek = box.generateDek();
+    const keyRes = await fetch('https://www.googleapis.com/oauth2/v3/certs', { signal: AbortSignal.timeout(15000) });
+    if (!keyRes.ok) throw new Error('Google identity keys unavailable');
+    const { keys } = await keyRes.json();
+    const idClaims = verifyGoogleIdToken(tokens.id_token, { clientId: config.googleClientId, nonce: saved.nonce, keys });
+    if (idClaims.email.toLowerCase() !== config.allowedGoogleEmail) return json(res, 403, { error: 'This Google account is not allowed' });
+    const userId = 'user-' + idClaims.sub;
+    const existingUser = store.get('users', userId);
+    const dek = existingUser ? box.unwrapDek(existingUser.wrappedDek) : box.generateDek();
     store.upsertBy('users', { id: userId }, {
       id: userId,
       email: idClaims.email || '',
@@ -376,6 +389,7 @@ route('GET', '/api/memories', (req, res) => {
 });
 
 route('POST', '/api/memories', async (req, res) => {
+  if (config.mode() === 'demo') return json(res, 400, { error: 'Personal memory entry is disabled in the shared sample-data demo' });
   const session = requireSession(req, res); if (!session) return;
   const body = await readBody(req).catch(() => ({}));
   const text = String(body.text || '').trim().slice(0, 1000);
@@ -439,6 +453,9 @@ function serveStatic(req, res, pathname) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, config.baseUrl);
   const pathname = url.pathname;
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !validWriteRequest(req, config.baseUrl)) {
+    return json(res, 403, { error: 'Same-origin application request required' });
+  }
   for (const r of routes) {
     const m = r.method === req.method && pathname.match(r.rx);
     if (m) {

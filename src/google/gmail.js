@@ -1,6 +1,5 @@
-// Gmail connector. Read-only listing/parsing plus draft creation. Sending is
-// implemented but can never run while SEND_ENABLED=false (policy blocks it
-// and the gmail.send scope is not requested).
+// Gmail read and draft connector. gmail.compose permits sending, so this
+// MVP intentionally contains no send implementation.
 
 const BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
@@ -87,7 +86,3 @@ export async function createDraft(accessToken, { to, subject, bodyText, threadId
   return gfetch(accessToken, '/drafts', { method: 'POST', body: JSON.stringify({ message }) });
 }
 
-export async function sendMessage(accessToken, { to, subject, bodyText, threadId }) {
-  const message = buildRawMessage({ to, subject, bodyText, threadId });
-  return gfetch(accessToken, '/messages/send', { method: 'POST', body: JSON.stringify(message) });
-}
