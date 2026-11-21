@@ -597,7 +597,15 @@ route('GET', '/api/calendar', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
   json(res, 200, { ...calendarSummary((await store.findBy('calendar', { userId: session.userId }))[0]),
     googleCalendarConnected: await liveCalendarGranted(session.userId),
-    note: (await liveCalendarGranted(session.userId)) ? 'Live Google Calendar free/busy is connected and takes priority over this file. ' + 'Titles, attendees and locations are discarded; only busy start/end times are kept, encrypted. Calendar contents are never sent to cloud AI.' : 'Availability comes only from a file you provide. Titles, attendees and locations are discarded; only busy start/end times are kept, encrypted, for 14 days ahead. It is not live: re-import after your calendar changes. Calendar contents are never sent to cloud AI.' });
+    note: (await liveCalendarGranted(session.userId)) ? 'Live Google Calendar free/busy is connected and takes priority over this file. ' + 'Only busy start/end times are requested from Google, read on demand and not stored. Event titles, attendees and locations are never requested. Calendar contents are never sent to cloud AI.' : 'Availability comes only from a file you provide. Titles, attendees and locations are discarded; only busy start/end times are kept, encrypted, for 14 days ahead. It is not live: re-import after your calendar changes. Calendar contents are never sent to cloud AI.' });
+});
+route('POST', '/api/calendar/check', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  if (!(await liveCalendarGranted(session.userId))) return json(res, 409, { error: 'Live Google Calendar is not connected' });
+  try {
+    const busy = await services.getBusy({ userId: session.userId });
+    json(res, 200, { ok: true, source: 'google', busyBlocksNext7Days: busy.length, checkedAt: new Date().toISOString() });
+  } catch (err) { json(res, 502, { error: 'Live calendar check failed: ' + String(err.message).slice(0, 120) }); }
 });
 route('PUT', '/api/calendar', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;

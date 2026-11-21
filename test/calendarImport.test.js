@@ -181,3 +181,21 @@ test('live free/busy returns busy ranges only, sends a read-only request, and er
     await assert.rejects(() => services.getBusy({ userId: 'alice', demo: false }), /unavailable/);
   } finally { globalThis.fetch = native; appConfig.enableCalendar = false; appConfig.googleConfigured = false; await appStore.remove('connections', () => true); }
 });
+
+test('live calendar check route needs a grant and returns only a count, never details', async () => {
+  appConfig.googleConfigured = true;
+  try {
+    await grantConnection('alice', [MAIL]);
+    appConfig.enableCalendar = true;
+    assert.equal((await request('/api/calendar/check', null, 'POST', {})).status, 401);
+    assert.equal((await request('/api/calendar/check', 'alice', 'POST', {})).status, 409);
+    await grantConnection('alice', [MAIL, CAL]);
+    const t = Date.now();
+    globalThis.fetch = async () => new Response(JSON.stringify({ calendars: { primary: { busy: [{ start: new Date(t + 3600e3).toISOString(), end: new Date(t + 7200e3).toISOString() }] } } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const res = await request('/api/calendar/check', 'alice', 'POST', {});
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.busyBlocksNext7Days, 1);
+    assert.deepEqual(Object.keys(body).sort(), ['busyBlocksNext7Days', 'checkedAt', 'ok', 'source']);
+  } finally { globalThis.fetch = native; appConfig.enableCalendar = false; appConfig.googleConfigured = false; await appStore.remove('connections', () => true); }
+});
