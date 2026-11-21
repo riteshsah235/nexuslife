@@ -51,8 +51,13 @@ export function validateModelExtraction(raw) {
 
 function parseLooseDate(text, now) {
   // "Nov 23", "23 November", "2026-11-23", optional time like "3pm" / "15:00" nearby
-  const isoM = text.match(/\b(20\d{2})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+  const isoM = text.match(/\b(20\d{2})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?)?/);
   if (isoM) {
+    if (isoM[7]) {
+      // Explicit zone designator: the time speaks for itself, never re-zone it.
+      const t = Date.parse(isoM[0]);
+      return Number.isFinite(t) ? new Date(t).toISOString() : null;
+    }
     return buildDate(Number(isoM[1]), Number(isoM[2]) - 1, Number(isoM[3]), isoM[4] ? Number(isoM[4]) : null, isoM[5] ? Number(isoM[5]) : null, now);
   }
   const m1 = text.match(/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b/);
@@ -78,11 +83,33 @@ function parseLooseDate(text, now) {
   return null;
 }
 
+let localTimezone = 'UTC';
+export function setLocalTimezone(tz) {
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); localTimezone = tz; } catch { localTimezone = 'UTC'; }
+  return localTimezone;
+}
+
+// Offset (ms) of a timezone from UTC at a given instant.
+function zoneOffsetMs(tz, utcMs) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+    .formatToParts(new Date(utcMs)).filter((p) => p.type !== 'literal').map((p) => [p.type, Number(p.value)]));
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(utcMs / 1000) * 1000;
+}
+
+// Wall-clock time in the configured timezone -> UTC instant (DST-safe, two-pass).
+function wallToUtc(year, mon, day, hour, minute) {
+  const naive = Date.UTC(year, mon, day, hour, minute);
+  let utc = naive - zoneOffsetMs(localTimezone, naive);
+  utc = naive - zoneOffsetMs(localTimezone, utc);
+  return utc;
+}
+
 function buildDate(year, mon, day, hour, minute, now) {
-  const d = new Date(Date.UTC(year, mon, day, hour === null ? 9 : hour, minute || 0));
-  if (!Number.isFinite(d.getTime())) return null;
+  const t = wallToUtc(year, mon, day, hour === null ? 9 : hour, minute || 0);
+  if (!Number.isFinite(t)) return null;
+  let d = new Date(t);
   // Roll forward a year if the date already passed (heuristic convenience).
-  if (hour === null && d.getTime() < now.getTime() - 86400000) d.setUTCFullYear(d.getUTCFullYear() + 1);
+  if (hour === null && d.getTime() < now.getTime() - 86400000) d = new Date(wallToUtc(year + 1, mon, day, 9, minute || 0));
   return d.toISOString();
 }
 

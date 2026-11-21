@@ -51,7 +51,7 @@ Settings has an **Import busy times** control that takes an `.ics` export from a
 - It is a snapshot, not live. Results are used for 3 days after import, then the app reports that availability was not checked until you import again.
 - Reads UTC, named-timezone and floating times; weekly/daily/monthly recurrences (interval, count, until, weekdays, exceptions, moved instances); skips cancelled and "free" events; all-day events are ignored and counted. Anything it cannot interpret exactly (other recurrence rules, unknown timezone names, malformed events) marks the import **incomplete**, and the review card's availability check then fails instead of claiming verification.
 - Reply suggestions use it to flag clashes with times proposed in a message and to offer free slots (working hours 09:00 to 21:00 in the configured offset). The slots and clash text are added by code **after** inference. Calendar-derived times are never sent to Groq.
-- Known limit: times found in email text are read by simple rules and treated as the configured timezone. Check any suggested time against your calendar before replying.
+- Times found in email text are read by simple rules. Bare times ("3pm", "5 Dec at 15:00") are read in the timezone set by `USER_TIMEZONE` (default `UTC`; set it to the operator's zone, e.g. `Asia/Kolkata`). ISO dates with an explicit `Z` or `+05:30`-style offset keep their own zone. An invalid `USER_TIMEZONE` falls back to UTC. Check any suggested time against your calendar before replying.
 - File limits: about 500 KB, 5,000 events. The shared sample workspace refuses imports.
 
 ## Sign-in versus inbox access
@@ -91,6 +91,7 @@ Copy `.env.example` into your deployment's secure environment settings. Do not c
 | `ALLOWED_GOOGLE_EMAIL` | Approved **Gmail connection** account, not an identity-login account filter |
 | `SEND_ENABLED=false` | Must remain false; live startup rejects true |
 | `ENABLE_DRAFTS=false` | Must remain false in this release |
+| `USER_TIMEZONE` | IANA zone used for bare times found in email text, e.g. `Asia/Kolkata`; default `UTC`, invalid values fall back to UTC |
 | `ENABLE_CALENDAR` | `true` adds the read-only Calendar scope to the Gmail connection; default false |
 | `LLM_PROVIDER=heuristic` | Default deterministic extraction; no external AI |
 | `LLM_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_MODEL` | Optional fixed-endpoint Groq inference; keep key only in the server environment |

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateExtraction, heuristicExtract, extractStructured } from '../src/reader.js';
+import { validateExtraction, heuristicExtract, extractStructured, setLocalTimezone } from '../src/reader.js';
 import { loadConfig } from '../src/config.js';
 
 const heuristicCfg = loadConfig({ LLM_PROVIDER: 'heuristic', PORT: '0', TZ_OFFSET_MINUTES: '330' });
@@ -62,4 +62,41 @@ test('extractStructured falls back cleanly with no API key', async () => {
   const { extraction, extractor } = await extractStructured(cfg, 'Deadline of Nov 25 for the report. Reply to confirm.');
   assert.equal(extractor, 'heuristic');
   assert.ok(extraction.summary.length > 0);
+});
+
+test('bare times in email text are read in the configured timezone, not UTC', () => {
+  const now = new Date('2026-11-21T00:00:00Z');
+  try {
+    setLocalTimezone('Asia/Kolkata');
+    const ist = heuristicExtract('Can we meet on 5 Dec 2026 at 3pm to discuss?', { now });
+    assert.equal(ist.proposedTimes[0].start, '2026-12-05T09:30:00.000Z');
+    setLocalTimezone('UTC');
+    const utc = heuristicExtract('Can we meet on 5 Dec 2026 at 3pm to discuss?', { now });
+    assert.equal(utc.proposedTimes[0].start, '2026-12-05T15:00:00.000Z');
+  } finally {
+    setLocalTimezone('UTC');
+  }
+});
+
+test('explicit ISO offsets keep their own zone whatever the configured timezone', () => {
+  const now = new Date('2026-11-21T00:00:00Z');
+  try {
+    setLocalTimezone('Asia/Kolkata');
+    const z = heuristicExtract('Can we meet on 2026-12-05T15:00:00Z to discuss?', { now });
+    assert.equal(z.proposedTimes[0].start, '2026-12-05T15:00:00.000Z');
+    const plus = heuristicExtract('Can we meet on 2026-12-05T15:00:00+05:30 to discuss?', { now });
+    assert.equal(plus.proposedTimes[0].start, '2026-12-05T09:30:00.000Z');
+    setLocalTimezone('UTC');
+    const z2 = heuristicExtract('Can we meet on 2026-12-05T15:00:00Z to discuss?', { now });
+    assert.equal(z2.proposedTimes[0].start, '2026-12-05T15:00:00.000Z');
+  } finally {
+    setLocalTimezone('UTC');
+  }
+});
+
+test('an invalid USER_TIMEZONE falls back to UTC instead of breaking parsing', () => {
+  assert.equal(setLocalTimezone('Not/AZone'), 'UTC');
+  const now = new Date('2026-11-21T00:00:00Z');
+  const utc = heuristicExtract('Can we meet on 5 Dec 2026 at 3pm to discuss?', { now });
+  assert.equal(utc.proposedTimes[0].start, '2026-12-05T15:00:00.000Z');
 });

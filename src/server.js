@@ -22,7 +22,7 @@ import { authenticateFirebase } from './firebaseAuth.js';
 import { createProcessing } from './processing.js';
 import { inferenceReady } from './llm/provider.js';
 
-import { extractStructured } from './reader.js';
+import { extractStructured, setLocalTimezone } from './reader.js';
 import { parseIcsBusy, MAX_ICS_CHARS } from './ics.js';
 import { draftReply } from './drafter.js';
 
@@ -31,6 +31,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
 
 const config = loadConfig();
+setLocalTimezone(config.userTimezone);
 // PostgreSQL initialization and hosted restart acceptance are required for live mode.
 const store = config.databaseUrl ? await connectPgStore(config.databaseUrl) : new Store(config.dataDir);
 config.durableStoreReady = Boolean(config.databaseUrl && typeof store.close === 'function');

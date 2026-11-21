@@ -32,6 +32,7 @@ export function loadConfig(env = process.env) {
     firebaseApiKey: env.FIREBASE_API_KEY || '',
     emailAuthEnabled: bool(env.EMAIL_AUTH_ENABLED, false) && Boolean(env.FIREBASE_PROJECT_ID && env.FIREBASE_API_KEY),
     enableDrafts: bool(env.ENABLE_DRAFTS, false),
+    userTimezone: env.USER_TIMEZONE || 'UTC',
     enableCalendar: bool(env.ENABLE_CALENDAR, false),
     sendEnabled,
 
