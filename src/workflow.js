@@ -62,6 +62,7 @@ export async function executeGraph({ store, event, handlers, now = () => Date.no
       if (node.needs.some(id => !r.workflow.completed.includes(id))) throw new Error('Workflow dependency missing');
       const handler = handlers[node.id];
       if (!handler?.run || !handler.validate) throw new Error('Workflow handler missing');
+      const startedAtMs=now();
       const result = await handler.run(structuredClone(r.workflow.outputs));
       if (!handler.validate(result) || Buffer.byteLength(JSON.stringify(result)) > 48000) throw new Error('Invalid workflow output');
       const updated = await store.mutate(async tx => {
@@ -72,7 +73,7 @@ export async function executeGraph({ store, event, handlers, now = () => Date.no
         const complete = [...current.workflow.completed, node.id];
         const done = patch.state && ['done','blocked','approval_pending'].includes(patch.state);
         const next = await tx.update('runs', run.id, { ...patch,
-          state: patch.state || node.id, steps: [...current.steps, { name: node.id, at: new Date(now()).toISOString(), ok: true, ...(handler.metadata ? handler.metadata(result) : {}) }],
+          state: patch.state || node.id, ...(done?{finishedAt:new Date(now()).toISOString(),elapsedMs:Math.max(0,now()-Date.parse(current.createdAt))}:{}), steps: [...current.steps, { name: node.id, at: new Date(now()).toISOString(), ok: true, durationMs:Math.max(0,now()-startedAtMs), ...(handler.metadata ? handler.metadata(result) : {}) }],
           workflow: { ...current.workflow, outputs: { ...current.workflow.outputs, [node.id]: result }, completed: complete,
             claim: done ? null : token, leaseUntil: done ? null : now() + leaseMs } });
         await new AuditLog(tx)._append(event.userId, 'workflow.checkpoint', { runId: run.id, step: node.id, version: GRAPH_VERSION });

@@ -93,3 +93,19 @@ test('processing cannot read another tenant event or invoke write services',asyn
     assert.equal((await f.store.get('jobs',j.id)).status,'queued');assert.equal((await f.store.all('runs')).length,0);assert.equal(writes,0);
   }finally{f.clean();}
 });
+test('claims rotate owners and exclude concurrent jobs for an active owner',async()=>{
+ const f=fixture();try{
+  const q=new WorkQueue(f);
+  await q.enqueue('alice','sync','a1');await q.enqueue('alice','sync','a2');await q.enqueue('bob','sync','b1');
+  const a=await q.claim();assert.equal(a.userId,'alice');
+  const b=await q.claim();assert.equal(b.userId,'bob');assert.equal(await q.claim(),null);
+  await q.settle(a,{status:'done'});await q.settle(b,{status:'done'});f.advance(1);
+  await q.enqueue('bob','sync','b2');const next=await q.claim();assert.equal(next.userId,'alice');
+ }finally{f.clean();}
+});
+test('owner rotation remains fair when claims share identical wall clock time',async()=>{
+ const f=fixture();try{
+  const q=new WorkQueue(f);await q.enqueue('alice','sync','a1');await q.enqueue('alice','sync','a2');await q.enqueue('bob','sync','b1');
+  const first=await q.claim();await q.settle(first,{status:'done'});const second=await q.claim();assert.equal(second.userId,'bob');assert.ok(second.claimOrder>first.claimOrder);
+ }finally{f.clean();}
+});

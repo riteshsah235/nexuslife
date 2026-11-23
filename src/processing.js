@@ -1,4 +1,5 @@
 // Read-only processing, per-workspace switches, and bounded catch-up scheduling.
+import { reserveInferenceAttempt } from './inferenceBudget.js';
 import { WorkQueue } from './workQueue.js';
 import { runEvent } from './orchestrator.js';
 import { cancelWorkflows } from './workflow.js';
@@ -33,14 +34,7 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
       let aiAllowed = false;
       if (prefs.aiEnabled && inferenceReady(config)) {
         // Reserve quota before network I/O. Shared DB makes it durable across restarts.
-        aiAllowed = await store.mutate(async tx => {
-          const id = 'inference-' + day;
-          const usage = await tx.get('budgets', id);
-          if ((usage?.count || 0) >= 40) return false;
-          if (usage) await tx.update('budgets', id, { count: usage.count + 1 });
-          else await tx.insert('budgets', { id, count: 1 });
-          return true;
-        });
+        aiAllowed = await reserveInferenceAttempt(store,job.userId,day);
       }
       // Never pass the original mutable global config to a tenant's pipeline.
       const scoped = { ...config, llmProvider: aiAllowed ? config.llmProvider : 'heuristic',

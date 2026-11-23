@@ -19,16 +19,22 @@ export class WorkQueue {
   async claim() {
     return this.store.mutate(async tx => {
       const now = this.now();
-      const candidates = (await tx.all('jobs')).filter(j =>
+      const jobs = await tx.all('jobs');
+      const activeOwners = new Set(jobs.filter(j=>j.status==='running' && Date.parse(j.leaseUntil)>now).map(j=>j.userId));
+      const lastClaim = new Map();
+      for(const j of jobs) if(j.startedAt) lastClaim.set(j.userId,Math.max(lastClaim.get(j.userId)||0,j.claimOrder || Date.parse(j.startedAt)||0));
+      const nextClaimOrder=Math.max(0,...jobs.map(j=>j.claimOrder || Date.parse(j.startedAt)||0))+1;
+      const candidates = jobs.filter(j => !activeOwners.has(j.userId) && (
         (j.status === 'queued' && Date.parse(j.availableAt) <= now) ||
-        (j.status === 'running' && Date.parse(j.leaseUntil) <= now));
+        (j.status === 'running' && Date.parse(j.leaseUntil) <= now)))
+        .sort((a,b)=>(lastClaim.get(a.userId)||0)-(lastClaim.get(b.userId)||0) || Date.parse(a.createdAt)-Date.parse(b.createdAt));
       for (const j of candidates) {
         if (j.attempts >= this.maxAttempts) {
           await tx.update('jobs', j.id, { status: 'failed', error: 'Retry limit reached. Review before retrying.', finishedAt: iso(now) });
           continue;
         }
         return tx.update('jobs', j.id, { status: 'running', attempts: j.attempts + 1,
-          claimId: crypto.randomUUID(), startedAt: iso(now), leaseUntil: iso(now + this.leaseMs) });
+          claimId: crypto.randomUUID(), claimOrder:nextClaimOrder, startedAt: iso(now), leaseUntil: iso(now + this.leaseMs) });
       }
       return null;
     });
