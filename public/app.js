@@ -603,3 +603,10 @@ async function loadTriage() {
   $('#triage-counts').innerHTML=Object.entries(data.counts).map(([label,count])=>`<span class="flag ${label==='Urgent'?'warn':'info'}">${esc(label)}: ${esc(count)}</span>`).join('')+`<span class="meta">Held back: ${esc(data.heldBack)}</span>`;
   $('#triage-list').innerHTML=data.items.length ? data.items.map(i=>`<div class="card"><div class="card-head"><h3>${esc(i.subject)}</h3><span class="flag ${i.label==='Urgent'?'warn':'info'}">${esc(i.label)}${i.reviewNeeded?' · review needed':i.label==='Archive'?' suggestion':''}</span></div><p class="meta">${esc(i.from)}${i.date?' · '+esc(fmtTime(i.date)):''}</p><p>${esc(i.reason)}</p>${i.deadline?`<p class="hint">Date found: ${esc(fmtTime(i.deadline))} (unconfirmed)</p>`:''}<p>${sourceLink(i.eventId)}</p></div>`).join('') : '<div class="empty">No processed messages to classify yet.</div>';
 }
+
+$('#knowledge-search-form').addEventListener('submit',async e=>{
+ e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;$('#knowledge-status').textContent='Searching saved context...';
+ try{const d=await api('/api/knowledge/search',{method:'POST',body:JSON.stringify({query:$('#knowledge-query').value})});$('#knowledge-note').textContent=d.note;$('#knowledge-status').textContent=d.results.length+' match(es). '+d.heldBack+' suspicious message(s) excluded.';
+ $('#knowledge-results').innerHTML=d.results.map(r=>`<div class="card"><span class="flag info">${esc(r.kind)}</span><h3>${esc(r.title)}</h3><p class="prewrap">${esc(r.excerpt)}</p>${r.date?`<p class="meta">Saved source date: ${esc(fmtTime(r.date))}</p>`:''}${r.kind==='message'?sourceLink(r.id):'<p class="hint">View or edit this entry in Memory.</p>'}</div>`).join('')||'<div class="empty">No match in the bounded saved context. This does not mean the information does not exist.</div>';
+ }catch(err){$('#knowledge-status').textContent=err.message;}finally{b.disabled=false;}
+});

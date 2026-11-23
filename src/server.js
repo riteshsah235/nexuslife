@@ -26,6 +26,7 @@ import { inferenceReady } from './llm/provider.js';
 import { extractStructured, setLocalTimezone } from './reader.js';
 import { parseIcsBusy, MAX_ICS_CHARS } from './ics.js';
 import { draftReply } from './drafter.js';
+import { searchKnowledge } from './knowledge.js';
 import { triageInbox } from './triage.js';
 import { deriveTasks, briefAvailability, buildBrief } from './tasks.js';
 
@@ -694,6 +695,17 @@ route('PUT', '/api/delegations', async (req, res) => {
   await store.upsertBy('delegations', { userId: session.userId }, { id: randomId('del-'), userId: session.userId, levels });
   await audit.append(session.userId, 'delegations.updated', { levels });
   json(res, 200, { ok: true, levels });
+});
+
+route('POST','/api/knowledge/search',async(req,res)=>{
+ const session=await requireSession(req,res);if(!session)return;
+ const body=await readBody(req).catch(()=>({}));
+ if(typeof body.query!=='string' || body.query.trim().length<2 || body.query.length>160)return json(res,400,{error:'Enter 2 to 160 characters'});
+ const [events,rows]=await Promise.all([store.findBy('events',{userId:session.userId}),store.findBy('memories',{userId:session.userId})]);
+ const dek=rows.length?await userDek(session.userId):null;
+ const memories=rows.slice(-200).map(m=>({...m,text:dek?box.decrypt(dek,m.encText):m.encText}));
+ try{json(res,200,searchKnowledge({userId:session.userId,query:body.query,events,memories}));}
+ catch{json(res,400,{error:'Enter words or numbers to search'});}
 });
 
 route('GET', '/api/memories', async (req, res) => {

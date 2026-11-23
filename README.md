@@ -24,6 +24,10 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 
 **Still disconnected:** Calendar writes, Gmail draft writing, email sending, payments and other integrations. Sending is disabled at startup and there is no mail-send implementation. Reply suggestions stay inside NexusLife. Live Google Calendar free/busy is optional (below) and read-only. Without it, availability is checked only against a calendar file you import, when you provide one. No public Google-audience change or identity merging is included.
 
+## Knowledge search
+
+Knowledge offers private keyword retrieval across at most the latest 500 saved messages and 200 editable memories, with up to 20 matches. Every query word must match. Mail results link to saved source snapshots; memories can be edited in Memory. Suspicious messages are excluded. Search runs on the app server, queries are not saved or sent to a model, and excerpts use pattern redaction rather than full anonymisation. It is not semantic/pgvector search, web research, a complete inbox index, or proof a fact is current.
+
 ## Four-class inbox triage
 
 Inbox triage assigns read-only rules suggestions to already-synced processed mail: Urgent, Actionable, Noise or Archive. Urgency is inferred from wording or a near timestamp, not verified importance. Date-only values stay date-only. Archive never moves a message. Suspicious messages are held back without showing their contents in triage. Open the saved source before acting, especially for security or payment asks. Existing task relevance and triage may differ for completed receipts.

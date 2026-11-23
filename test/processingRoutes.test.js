@@ -67,3 +67,9 @@ test('budget status exposes only caller attempts, no deployment usage',async()=>
 });
 
 test('temporary workflow diagnostic is removed',async()=>{assert.equal((await request('/api/processing/workflow-check','alice','POST',{})).status,404);});
+test('knowledge search requires owner session and returns only owned saved content',async()=>{
+ await store.insert('events',{id:'search-a',userId:'alice',subject:'synthetic retrieval example',bodyText:'private alice project'});await store.insert('events',{id:'search-b',userId:'bob',subject:'synthetic retrieval example',bodyText:'private bob project'});
+ assert.equal((await request('/api/knowledge/search',null,'POST',{query:'project'})).status,401);
+ const r=await request('/api/knowledge/search','alice','POST',{query:'project'});assert.equal(r.status,200);const d=await r.json();assert.equal(d.results.length,1);assert.equal(d.results[0].id,'search-a');assert.ok(!JSON.stringify(d).includes('private bob'));
+ assert.equal((await request('/api/knowledge/search','alice','POST',{query:'.*'})).status,400);
+});
