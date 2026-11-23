@@ -50,3 +50,12 @@ still shares the host security boundary. A memory/cgroup acceptance and combined
 app/PDF load are still required. The tokenizer caps256 word pieces, which can
 truncate some400-character inputs; exact excerpt spans show supplied chunks, not
 a guarantee every character influenced the vector.
+
+Combined synthetic sample: HTTP demo server plus staged128-chunk subprocess and
+ten small PDF parses sampled about445,000KiB process-tree RSS. All finished, but
+this is too close to512MB for activation evidence, especially without Postgres,
+adversarial allocation, allocator peaks or actual0.1CPU throttling. A shared
+process-local heavy-compute admission now denies simultaneous PDF/model children
+and waits for process close before releasing. This reduces overlap, not a native
+memory bound, host capacity proof or permission to activate. It does not govern
+other processes/instances. Keep the semantic stage disconnected.

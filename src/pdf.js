@@ -1,3 +1,4 @@
+import{localComputeAdmission}from'./computeAdmission.js';
 import{spawn}from'node:child_process';
 import{pdfProcessOptions}from'./pdfIsolation.js';
 import {heuristicExtract} from './reader.js';
@@ -10,7 +11,7 @@ export async function analyzePdf(base64) {
 }
 export async function readPdfSources(base64) {
  if(active)throw Error('A PDF is already being processed. Try again shortly');
- active=true;try{return await readPdfIsolated(base64);}finally{active=false;}
+ const release=localComputeAdmission.acquire('pdf');active=true;try{return await readPdfIsolated(base64);}finally{active=false;release();}
 }
 async function readPdfIsolated(base64) {
  if(typeof base64!=='string' || base64.length>684000 || !/^[A-Za-z0-9+/=]+$/.test(base64))throw Error('Choose a PDF under 500 KB');
@@ -21,14 +22,14 @@ async function readPdfIsolated(base64) {
   // Node permissions deny child creation, workers and filesystem access outside
   // this parser and its dependencies. This is not a full OS/network sandbox.
   const isolation=pdfProcessOptions();const child=spawn(isolation.executable,isolation.args,isolation.options);
-  let output='',bytes=0,done=false;
-  const finish=(error,result)=>{if(done)return;done=true;clearTimeout(timer);child.kill('SIGKILL');error?reject(Error(error)):resolve(result);};
+  let output='',bytes=0,done=false,failed=null;
+  const finish=(error,result)=>{if(done)return;if(error&&child.exitCode===null&&child.signalCode===null){failed=error;child.kill('SIGKILL');return;}done=true;clearTimeout(timer);error?reject(Error(error)):resolve(result);};
   const timer=setTimeout(()=>finish('PDF processing timed out'),5000);
   child.stdout.on('data',chunk=>{bytes+=chunk.length;if(bytes>200000)return finish('PDF parser exceeded output limit');output+=chunk;});
   // Diagnostics are deliberately discarded, never returned/logged as content.
   child.stderr.on('data',()=>{});
   child.once('error',()=>finish('PDF parser could not process this file'));
-  child.once('close',code=>{if(done)return;if(code!==0)return finish('PDF parser stopped before completion');try{const r=JSON.parse(output);if(r.error)return finish('PDF could not be read within text-only limits (500 KB, 10 pages, 12000 characters). Encrypted, scanned or malformed PDFs are not supported.');if(typeof r.text!=='string'||r.text.length>12000||!Number.isInteger(r.pages)||r.pages<1||r.pages>10||!Array.isArray(r.sources)||r.sources.length!==r.pages||r.sources.some(p=>!Number.isInteger(p.page)||p.page<1||p.page>10||typeof p.text!=='string'||p.text.length>12000))throw Error();finish(null,r);}catch{finish('PDF parser returned invalid output');}});
+  child.once('close',code=>{if(done)return;if(failed)return finish(failed);if(code!==0)return finish('PDF parser stopped before completion');try{const r=JSON.parse(output);if(r.error)return finish('PDF could not be read within text-only limits (500 KB, 10 pages, 12000 characters). Encrypted, scanned or malformed PDFs are not supported.');if(typeof r.text!=='string'||r.text.length>12000||!Number.isInteger(r.pages)||r.pages<1||r.pages>10||!Array.isArray(r.sources)||r.sources.length!==r.pages||r.sources.some(p=>!Number.isInteger(p.page)||p.page<1||p.page>10||typeof p.text!=='string'||p.text.length>12000))throw Error();finish(null,r);}catch{finish('PDF parser returned invalid output');}});
   child.stdin.on('error',()=>{});child.stdin.end(base64);
  });
  return parsed;
