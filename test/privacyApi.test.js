@@ -8,7 +8,7 @@ process.env.DATA_DIR=fs.mkdtempSync(path.join(os.tmpdir(),'nl-privacy-'));
 process.env.SESSION_SECRET='synthetic-privacy-session';
 process.env.MASTER_KEY='d'.repeat(64);
 process.env.GOOGLE_CLIENT_ID='';process.env.GOOGLE_CLIENT_SECRET='';
-const {server,store,config,audit}=await import('../src/server.js');
+const {server,store,config,audit,runMaintenanceScope}=await import('../src/server.js');
 const box=new CryptoBox(process.env.MASTER_KEY); let base;const cookies={};
 test.before(async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));base=`http://127.0.0.1:${server.address().port}`;config.baseUrl=base;
@@ -18,7 +18,7 @@ test.before(async()=>{
   await store.insert('connections',{id:'conn-'+id,userId:id,encAccessToken:'secret-token',encRefreshToken:'secret-refresh'});
   await store.insert('memories',{id:'mem-'+id,userId:id,encText:box.encrypt(dek,'private '+id)});
   await store.insert('events',{id:'event-'+id,userId:id,subject:'mail '+id,bodyText:'private body'});
-  await audit.append(id,'synthetic.event',{subject:'synthetic subject'});
+  await runMaintenanceScope(()=>audit.append(id,'synthetic.event',{subject:'synthetic subject'}));
  }
  await store.insert('jobs',{id:'busy-job',userId:'busy',status:'running'});
 });

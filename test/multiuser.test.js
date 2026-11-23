@@ -11,7 +11,7 @@ process.env.SESSION_SECRET = 'synthetic-session-secret-for-integration-tests';
 process.env.MASTER_KEY = 'a'.repeat(64);
 process.env.GOOGLE_CLIENT_ID = '';
 process.env.GOOGLE_CLIENT_SECRET = '';
-const { server, store, config, audit } = await import('../src/server.js');
+const { server, store, config, audit, runMaintenanceScope } = await import('../src/server.js');
 let base;
 const cookies = {};
 const box = new CryptoBox(process.env.MASTER_KEY);
@@ -29,7 +29,7 @@ test.before(async () => {
     for (const name of ['events','runs','approvals','memories','delegations']) {
       await store.insert(name, { id: `${name}-${id}`, userId: id, createdAt: new Date().toISOString(), receivedAt: new Date().toISOString(), status: 'pending', runId: 'runs-' + id, levels: {}, bodyText: 'private ' + id, encText: box.encrypt(deks[id], 'private ' + id) });
     }
-    await audit.append(id, 'fixture.created', { marker: id });
+    await runMaintenanceScope(()=>audit.append(id, 'fixture.created', { marker: id }));
     await store.insert('oauthStates', { id: 'oauth-' + id, userId: id, createdAt: new Date().toISOString() });
   }
 });

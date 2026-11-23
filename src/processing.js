@@ -6,7 +6,7 @@ import { runEvent } from './orchestrator.js';
 import { cancelWorkflows } from './workflow.js';
 import { inferenceReady } from './llm/provider.js';
 
-export function createProcessing({ store, audit, config, services, syncGmail, now = () => Date.now() }) {
+export function createProcessing({ store, audit, config, services, syncGmail, now = () => Date.now(), runScope = work => work(), beforeTick = async()=>true }) {
   const settings = async userId => (await store.findBy('processing', { userId }))[0] || { userId, autoSync: false, aiEnabled: false };
   const queue = new WorkQueue({ store, now, canRun:async(job,tx)=>{
     if(job.kind!=='event')return true;
@@ -65,7 +65,7 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
   async function tick() {
     if (active) return;
     active = true;
-    try { await schedule(); await queue.tick({ limit: 1 }); }
+    try { await runScope(async()=>{if(!await beforeTick())return;await schedule(); await queue.tick({ limit: 1 });}); }
     catch { /* Durable jobs remain available after a database interruption. */ }
     finally { active = false; }
   }

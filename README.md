@@ -54,6 +54,17 @@ Inbox triage assigns read-only rules suggestions to already-synced processed mai
 
 The hosted read-only deployment can opt new runs into `ENABLE_WORKFLOW_GRAPH=true`. A fixed versioned graph checkpoints structured outputs and resumes after interruption, with owner/source checks, lease fencing, queue cancellation and a three-claim budget. Local approval creation and its checkpoint commit together in PostgreSQL. Calendar and policy are refreshed at the review boundary. It does not enable Gmail drafts or sending. Legacy history is not migrated. Disabling the flag pauses unfinished graph runs without deleting them. See [rollout and recovery](docs/workflow-v1.md) for limits and the pause procedure. This is not an adaptive planner. Optional v2 fixed parallelism (calendar/checklist only) is implemented behind default-off `ENABLE_PARALLEL_WORKFLOW`; the current release keeps v1 active. V1 runs are never converted. See [v2 staging and pause procedure](docs/parallel-workflow-stage.md).
 
+### Maintenance fencing
+
+Requests and background ticks use a durable generation ticket. A coordinated
+pause invalidates earlier work, including late provider-refresh and graph writes,
+even after resume. Unscoped application writes fail closed. Health and static
+assets stay available while API handlers return retryable503responses. Recovery
+is deferred until a fresh worker tick can run. There is no HTTP pause/migration
+control endpoint, no production pause exercise, and no encryption migration.
+See [the integration plan](docs/encryption-integration-plan.md) for acceptance
+limits and remaining recovery/key-custody work.
+
 ### Durable read-only jobs
 
 `POST /api/sync` returns **202 Accepted** and a job identifier. It does not mean mail has finished processing. Activity shows queued, running, completed, cancelled and failed work, attempts, and a manual refresh/retry control.

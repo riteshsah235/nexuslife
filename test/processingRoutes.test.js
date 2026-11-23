@@ -6,7 +6,7 @@ process.env.DATA_DIR=fs.mkdtempSync(path.join(os.tmpdir(),'nl-processing-routes-
 process.env.SESSION_SECRET='synthetic-processing-route-secret-long';
 process.env.MASTER_KEY='a'.repeat(64);
 process.env.GOOGLE_CLIENT_ID='';process.env.GOOGLE_CLIENT_SECRET='';
-const {server,store,config,processing}=await import('../src/server.js');
+const {server,store,config,processing,runMaintenanceScope}=await import('../src/server.js');
 let base;const cookies={};const native=globalThis.fetch;
 test.before(async()=>{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));base=`http://127.0.0.1:${server.address().port}`;config.baseUrl=base;
@@ -36,7 +36,7 @@ test('AI requires consent and remains scoped to the exact workspace',async()=>{
   assert.equal(alice.settings.aiEnabled,true);assert.ok(alice.settings.consentAt);assert.equal(bob.settings.aiEnabled,false);
 });
 test('another owner cannot see jobs, retry them, or read their payload',async()=>{
-  const job=await processing.queue.enqueue('alice','event','secret-event',{eventId:'secret-event'});await store.update('jobs',job.id,{status:'failed'});
+  const job=await runMaintenanceScope(()=>processing.queue.enqueue('alice','event','secret-event',{eventId:'secret-event'}));await store.update('jobs',job.id,{status:'failed'});
   assert.equal((await request('/api/processing/'+job.id+'/retry','bob','POST',{})).status,404);
   const list=await(await request('/api/processing','bob')).json();assert.equal(list.jobs.length,0);
   const own=await(await request('/api/processing','alice')).json();assert.equal(own.jobs[0].payload,undefined);

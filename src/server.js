@@ -1,6 +1,9 @@
 // NexusLife private MVP server (Node >= 22). PostgreSQL uses the pg driver.
 
 import http from 'node:http';
+import {createMaintenanceRuntime} from './maintenanceRuntime.js';
+import {MaintenanceFenced} from './maintenanceGate.js';
+import {createStartupRecovery} from './startupRecovery.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -41,9 +44,11 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const config = loadConfig();
 setLocalTimezone(config.userTimezone);
 // PostgreSQL initialization and hosted restart acceptance are required for live mode.
-const store = config.databaseUrl ? await connectPgStore(config.databaseUrl) : new Store(config.dataDir);
-config.durableStoreReady = Boolean(config.databaseUrl && typeof store.close === 'function');
+const rawStore = config.databaseUrl ? await connectPgStore(config.databaseUrl) : new Store(config.dataDir);
+config.durableStoreReady = Boolean(config.databaseUrl && typeof rawStore.close === 'function');
 validateLiveConfig(config);
+const maintenanceRuntime=createMaintenanceRuntime(rawStore);
+const store=maintenanceRuntime.store;
 if (!config.sessionSecret) {
   config.sessionSecret = crypto.randomBytes(32).toString('hex');
   console.warn('[nexuslife] SESSION_SECRET not set; using an ephemeral secret (sessions reset on restart).');
@@ -207,7 +212,7 @@ async function syncGmail(userId,jobContext) {
   return { synced, reconciled:recovery.queued,window:'Latest 10 inbox messages from the past 7 days only; not complete inbox history' };
 }
 
-const processing = createProcessing({ store, audit, config, services, syncGmail });
+const processing = createProcessing({ store, audit, config, services, syncGmail, runScope:maintenanceRuntime.runJob, beforeTick:()=>startupRecovery.ensure() });
 
 // ---------- routes ----------
 
@@ -352,7 +357,8 @@ route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
     if (current) await store.remove('sessions', item => item.id === current.id);
     await setSession(res, userId);
     authRedirect(res, { auth: saved.purpose === 'connect' ? 'gmail_connected' : 'signed_in' });
-  } catch {
+  } catch (err) {
+    if(err instanceof MaintenanceFenced)throw err;
     // Never expose provider internals, tokens or database errors in the browser.
     authRedirect(res, { auth_error: 'failed' });
   }
@@ -488,6 +494,7 @@ route('POST', '/api/approvals/:id/approve', async (req, res) => {
     await audit.append(session.userId, 'approval.approved', { approvalId: card.id, edited: Boolean(editedDraft) });
     json(res, 200, { ok: true, approval: updated });
   } catch (err) {
+    if(err instanceof MaintenanceFenced)throw err;
     json(res, 500, { error: String(err.message || err) });
   }
 });
@@ -696,7 +703,7 @@ route('PUT', '/api/delegations', async (req, res) => {
     await tx.upsertBy('delegations',{userId:session.userId},{id:randomId('del-'),userId:session.userId,levels:change.levels});
     await new AuditLog(tx)._append(session.userId,'delegations.updated',{levels:change.levels,stepUpUsed:change.loosens});
     return {levels:change.levels};
-  });}catch{return json(res,400,{error:'Invalid autonomy setting or ceiling exceeded'});}
+  });}catch(err){if(err instanceof MaintenanceFenced)throw err;return json(res,400,{error:'Invalid autonomy setting or ceiling exceeded'});}
   if(result.status)return json(res,result.status,{error:result.error});
   const levels=result.levels;
   json(res, 200, { ok: true, levels });
@@ -782,7 +789,7 @@ route('POST', '/api/calendar/check', async (req, res) => {
   try {
     const busy = await services.getBusy({ userId: session.userId });
     json(res, 200, { ok: true, source: 'google', busyBlocksNext7Days: busy.length, checkedAt: new Date().toISOString() });
-  } catch (err) { json(res, 502, { error: 'Live calendar check failed: ' + String(err.message).slice(0, 120) }); }
+  } catch (err) { if(err instanceof MaintenanceFenced)throw err;json(res, 502, { error: 'Live calendar check failed: ' + String(err.message).slice(0, 120) }); }
 });
 route('PUT', '/api/calendar', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
@@ -905,8 +912,10 @@ const server = http.createServer(async (req, res) => {
     if (m) {
       req.params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
       try {
-        return await r.handler(req, res, req.params, url);
+        if(pathname==='/health')return await r.handler(req,res,req.params,url);
+        return await maintenanceRuntime.run(()=>r.handler(req, res, req.params, url));
       } catch (err) {
+        if(err instanceof MaintenanceFenced){res.setHeader('retry-after','60');return json(res,503,{error:'Workspace maintenance in progress. Please try again shortly.'});}
         return json(res, 500, { error: 'The request could not be completed. Please try again.' });
       }
     }
@@ -915,7 +924,7 @@ const server = http.createServer(async (req, res) => {
   json(res, 404, { error: 'not found' });
 });
 
-async function boot() {
+const startupRecovery=createStartupRecovery(maintenanceRuntime.run,async()=>{
   await recoverInterruptedActions({ store });
   // Existing pipeline work without a job is recovered into the same durable queue.
   for (const event of await store.all('events')) {
@@ -924,6 +933,10 @@ async function boot() {
       await processing.queue.enqueue(event.userId, 'event', event.id, { eventId: event.id });
     }
   }
+});
+
+async function boot() {
+  await startupRecovery.ensure();
   processing.start();
   server.requestTimeout = 30000;
   server.headersTimeout = 15000;
@@ -936,4 +949,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   boot();
 }
 
-export { server, store, audit, config, services, processing, boot };
+// Raw store export is only for local test fixture setup, never used by handlers.
+const fixtureStore=rawStore;
+const runMaintenanceScope=maintenanceRuntime.run;
+export { server, fixtureStore as store, runMaintenanceScope, audit, config, services, processing, boot };

@@ -1,7 +1,7 @@
 # Encryption integration acceptance plan
 
 This is an engineering plan, not a live migration instruction. The two staged
-adapters remain disconnected. Existing live privacy statements still apply.
+encryption adapters remain disconnected. Existing live privacy statements still apply.
 
 ## Required integration shape
 
@@ -59,7 +59,7 @@ after these checks pass and retained-data caveats are accurate.
 ## Current blockers, engineering rather than user flag approval
 
 A unified facade now exists as an isolated prototype (below). No production
-retention key, production backup/restore exercise, maintenance coordination or
+retention key, production backup/restore exercise, hosted maintenance acceptance or
 hosted encryption acceptance exists. Therefore no
 live encryption enablement or rewrite is currently safe. Continue isolated
 integration tests and size/performance review without changing real records.
@@ -94,9 +94,9 @@ the exact paused generation. Failure rolls back the batch while leaving the
 pause intact. Separate gate objects share persisted state.
 
 Three PostgreSQL tests cover stale-worker fencing before/after resume, exact
-maintenance generation, atomic rollback and malformed-state rejection. This
-prototype is NOT integrated with HTTP handlers, ingress, OAuth callbacks, queue
-claims or graph checkpoints. Until every writer uses it, it is not a maintenance
+maintenance generation, atomic rollback and malformed-state rejection. At its first staging revision this
+prototype was NOT integrated with HTTP handlers, ingress, OAuth callbacks, queue
+claims or graph checkpoints. The later local integration is described below. Until every writer uses it, it is not a maintenance
 barrier. It does not stop provider reads already in flight, produce a consistent
 backup, authorize recovery/write loss, or make the current codecs safe to enable.
 
@@ -151,10 +151,37 @@ Concrete server writer inventory from source review:
 - Inference attempt/call reservation/settlement and synthetic-check quotas.
 - Boot recovery/reconciliation, including event enqueue and action recovery.
 
-Current `server.js` and `processing.js` still capture the ordinary store. None
-of these real paths has adopted maintenance scoping, so this inventory is not
-completed integration. Before any live switch, add endpoint/queue/refresh/boot
+At revision40b8423, `server.js` and `processing.js` still captured the ordinary
+store. The later request/tick integration described below now adopts maintenance
+scoping, but hosted acceptance and the operator workflow remain incomplete. Before any live switch, add endpoint/queue/refresh/boot
 integration tests, a fail-closed503maintenance response, a controlled operator
 maintenance runner, and hosted isolated acceptance. Keep read-only health/login
 status behavior intentional, and never put a generic write bypass in an HTTP
 parameter. Pausing user writes is an availability change, not a silent cleanup.
+
+## Request/tick integration, local acceptance
+
+The current engineering slice replaces the server's captured ordinary store with
+an async-context facade. Every routed request except health acquires one ticket
+before handler work. All helpers, OAuth callbacks, refreshes, inference meters,
+audit writes and transaction callbacks share that ticket. Unscoped writes fail
+closed. Background ticks deliberately start a separate scope, rather than
+inheriting the request that called kick. Nested scopes do not refresh a stale
+ticket. Each tick handles at most one job. Schema setup is outside the gate and
+must remain schema-only, not a content migration path.
+
+A paused server keeps health and static assets available; API handlers return
+retryable503before reading private records. Startup recovery defers while paused
+and is retried before normal processing. No operator pause/resume HTTP endpoint
+exists. A separate authorized control and migration runner is still unbuilt.
+The raw store export is for local fixture setup only, not an application path.
+
+Local PostgreSQL and HTTP tests cover concurrent async owners/generations,
+transaction/audit writes, escaped and nested scopes, late queue ingress and
+settlement, paused API behavior, provider refresh fencing, background scope
+separation and single-run deferred startup recovery. A real local Node process
+starts while paused with health available and recovery untouched. The local
+JSON store is single-process and caches documents; this test is not evidence of
+multi-instance production pause/resume. No hosted pause or production recovery
+exercise has been performed. The encryption adapters remain disconnected.
+This slice does not provision keys, validate a backup or authorize a migration.
