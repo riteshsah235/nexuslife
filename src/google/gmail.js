@@ -1,3 +1,4 @@
+import{boundedResponseText}from'../boundedResponse.js';
 // Gmail read and draft connector. gmail.compose permits sending, so this
 // MVP intentionally contains no send implementation.
 
@@ -5,15 +6,12 @@ const BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
 async function gfetch(accessToken, path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
-    ...options,
+    ...options,redirect:'error',
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json', ...(options.headers || {}) },
     signal: AbortSignal.timeout(30000),
   });
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`gmail ${res.status}: ${text.slice(0, 200)}`);
-  }
-  return res.status === 204 ? null : res.json();
+  if(!res.ok)throw Error('Gmail request unavailable');
+  return res.status===204?null:JSON.parse(await boundedResponseText(res,1000000));
 }
 
 export async function listMessageIds(accessToken, { maxResults = 10, q = 'in:inbox newer_than:7d' } = {}) {

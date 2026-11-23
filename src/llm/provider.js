@@ -1,3 +1,4 @@
+import{boundedResponseText}from'../boundedResponse.js';
 // Tool-free inference only. Groq is the only approved cloud route in this beta.
 // No connector, browser, file, search or execution tools are exposed to a model.
 const ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
@@ -54,7 +55,7 @@ async function call(config, instruction, text) {
     signal: AbortSignal.timeout(45000)
   });
   if (!response.ok) throw new Error('Inference temporarily unavailable');
-  const raw = await response.text();networkDuration=Math.max(0,performance.now()-networkStart);
+  const raw = await boundedResponseText(response,100000);networkDuration=Math.max(0,performance.now()-networkStart);
   if (raw.length > 100000) throw new Error('Inference response too large');
   const data = JSON.parse(raw);networkOutcome='response';
   if(reservation)await reservation.settle(data.usage);

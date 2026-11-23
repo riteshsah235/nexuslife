@@ -16,7 +16,7 @@ async function readPdfIsolated(base64) {
  const data=Buffer.from(base64,'base64');
  if(data.length>512000 || !data.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('Choose a PDF under 500 KB');
  const parsed=await new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./pdfWorker.js',import.meta.url),{workerData:base64,execArgv:[],resourceLimits:{maxOldGenerationSizeMb:64,maxYoungGenerationSizeMb:16}});
+  const w=new Worker(new URL('./pdfWorker.js',import.meta.url),{workerData:base64,env:{},execArgv:[],resourceLimits:{maxOldGenerationSizeMb:64,maxYoungGenerationSizeMb:16}});
   const timer=setTimeout(()=>{w.terminate();reject(Error('PDF processing timed out'));},5000);
   w.once('message',r=>{clearTimeout(timer);w.terminate();r.error?reject(Error(r.error)):resolve(r);});
   w.once('error',()=>{clearTimeout(timer);reject(Error('PDF parser could not process this file'));});

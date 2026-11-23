@@ -165,3 +165,8 @@ remaining authorized engineering above and keep staged/blocked outcomes separate
 Closeout must preserve the same URL/data and disabled external effects, and never
 present external approval, independent review or a production recovery drill as
 code tasks already done. Do not expand into unrelated hardening work.
+
+Local connector hardening: Gmail/Calendar disallow redirects, bounded streamed
+provider response reads fail closed before whole-response allocation, provider
+errors omit response payload, and PDF workers inherit no process environment.
+These are resource/module defenses, not isolated IAM or complete egress security.
