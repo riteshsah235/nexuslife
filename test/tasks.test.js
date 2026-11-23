@@ -200,3 +200,11 @@ test('date-only deadlines survive task derivation without midnight or default ho
  const result=deriveTasks([{id:'date-only',userId:'u',subject:'Assignment',extraction:{summary:'Submit assignment',request:'Please submit',requestedAction:'review',deadline:'2026-11-26',injectionSuspected:false}}],[],[]);
  assert.equal(result.tasks[0].deadline,'2026-11-26');
 });
+test('brief free windows stop at work end even when the next busy block is later',()=>{
+ const r=briefAvailability([{start:'2026-11-23T22:00:00+05:30',end:'2026-11-23T23:00:00+05:30'}],{now:new Date('2026-11-23T20:00:00+05:30'),tzOffsetMin:330});
+ assert.equal(r.freeToday.length,1);assert.equal(r.freeToday[0].end,new Date('2026-11-23T21:00:00+05:30').toISOString());
+ const past=briefAvailability([],{now:new Date('2026-11-23T22:00:00+05:30'),tzOffsetMin:330});assert.equal(past.freeToday.length,0);
+});
+test('brief merges nested and adjacent busy ranges before deriving free windows',()=>{
+ const r=briefAvailability([{start:'2026-11-23T11:00:00+05:30',end:'2026-11-23T14:00:00+05:30'},{start:'2026-11-23T12:00:00+05:30',end:'2026-11-23T13:00:00+05:30'},{start:'2026-11-23T14:00:00+05:30',end:'2026-11-23T15:00:00+05:30'}],{now:new Date('2026-11-23T10:00:00+05:30'),tzOffsetMin:330});assert.equal(r.todayBusy.length,1);assert.equal(r.freeToday.length,2);assert.equal(r.freeToday[1].start,new Date('2026-11-23T15:00:00+05:30').toISOString());
+});

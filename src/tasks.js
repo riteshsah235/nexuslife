@@ -120,7 +120,7 @@ export function briefAvailability(busy, { now = new Date(), tzOffsetMin = 330, w
   const free = [];
   let cursor = Math.max(now.getTime(), workStartMs);
   for (const b of todayBusy) {
-    const bs = Date.parse(b.start); const be = Date.parse(b.end);
+    const bs = Math.min(Date.parse(b.start),workEndMs); const be = Math.min(Date.parse(b.end),workEndMs);
     if (bs - cursor >= 30 * 60000) free.push({ start: new Date(cursor).toISOString(), end: new Date(bs).toISOString() });
     cursor = Math.max(cursor, be);
     if (free.length >= 3) break;
@@ -130,8 +130,12 @@ export function briefAvailability(busy, { now = new Date(), tzOffsetMin = 330, w
 }
 
 function mergeRanges(ranges) {
-  return (Array.isArray(ranges) ? ranges : [])
-    .filter((r) => r && Number.isFinite(Date.parse(r.start)) && Number.isFinite(Date.parse(r.end)) && Date.parse(r.end) > Date.parse(r.start));
+  const sorted=(Array.isArray(ranges)?ranges:[])
+    .filter(r=>r&&Number.isFinite(Date.parse(r.start))&&Number.isFinite(Date.parse(r.end))&&Date.parse(r.end)>Date.parse(r.start))
+    .map(r=>({start:Date.parse(r.start),end:Date.parse(r.end)})).sort((a,b)=>a.start-b.start);
+  const merged=[];
+  for(const r of sorted){const prev=merged.at(-1);if(prev&&r.start<=prev.end)prev.end=Math.max(prev.end,r.end);else merged.push({...r});}
+  return merged.map(r=>({start:new Date(r.start).toISOString(),end:new Date(r.end).toISOString()}));
 }
 
 // Compose the briefing payload from already-loaded workspace data.
