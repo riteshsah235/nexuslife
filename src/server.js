@@ -813,7 +813,8 @@ route('POST','/api/knowledge/search',async(req,res)=>{
  if(typeof body.query!=='string' || body.query.trim().length<2 || body.query.length>160)return json(res,400,{error:'Enter 2 to 160 characters'});
  const [events,rows]=await Promise.all([store.findBy('events',{userId:session.userId}),store.findBy('memories',{userId:session.userId})]);
  const pdfRows=await store.findBy('attachmentReviews',{userId:session.userId});
- const dek=await userDek(session.userId);
+ const owner=await store.get('users',session.userId);
+ const dek=owner?.wrappedDek?await userDek(session.userId):null;
  const {savedPdfContext}=await import('./savedPdfContext.js');
  const saved=pdfRows.length?await savedPdfContext({store,userId:session.userId,box,dek,events}):{documents:[],heldBack:0};
  const {readContextRecords}=await import('./contextRecords.js');
@@ -845,7 +846,7 @@ route('POST','/api/knowledge/synthesize',async(req,res)=>{
  if(documents.length&&session.userId===DEMO_USER)return json(res,403,{error:'Private manual input is disabled in sample mode'});
  const [events,rows]=await Promise.all([store.findBy('events',{userId:session.userId}),store.findBy('memories',{userId:session.userId})]);
  const pdfRows=await store.findBy('attachmentReviews',{userId:session.userId});
- const dek=await userDek(session.userId);
+ const dek=rows.length||pdfRows.length?await userDek(session.userId):null;
  const {savedPdfContext}=await import('./savedPdfContext.js');
  const saved=pdfRows.length?await savedPdfContext({store,userId:session.userId,box,dek,events}):{documents:[],heldBack:0};
  const {readContextRecords}=await import('./contextRecords.js');
