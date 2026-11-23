@@ -624,6 +624,7 @@ $('#knowledge-search-form').addEventListener('submit',async e=>{
 
 async function loadContextRecords(){
  const [data,eventData]=await Promise.all([api('/api/context-records'),api('/api/events')]);
+ $('#context-form').querySelectorAll('input,textarea,select,button').forEach(e=>e.disabled=state.status?.mode==='demo');
  $('#context-note').textContent=data.note;$('#context-status').textContent=data.unavailable?data.unavailable+' record(s) unavailable. Existing encrypted data has not been changed.':'';
  $('#context-sources').innerHTML=eventData.events.slice(-100).map(e=>`<option value="${esc(e.id)}">${esc(e.subject||'(no subject)')}</option>`).join('');
  const sources=new Map(eventData.events.map(e=>[e.id,e]));
