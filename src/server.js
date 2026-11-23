@@ -405,6 +405,30 @@ route('POST', '/api/auth/email/session', async (req, res) => {
   json(res, 200, { ok: true });
 });
 
+// Existing provider sign-in remains the recovery route. No passkeys are enrolled
+// automatically and this path cannot create or merge a workspace.
+let passkeys;
+async function passkeyAPI(){if(config.mode()!=='live')throw Error('Passkeys are disabled in sample mode');if(!passkeys){const{passkeyService}=await import('./passkeys.js');passkeys=passkeyService({store,audit,baseUrl:config.baseUrl});}return passkeys;}
+function passkeyBinding(req){const raw=readCookie(req,'nl_passkey')||'';const[id,sig]=raw.split('.');return id&&sig&&safeEqual(hmacSign(config.sessionSecret,id),sig)?id:null;}
+route('GET','/api/passkeys',async(req,res)=>{if(config.mode()!=='live')return json(res,403,{error:'Passkeys are disabled in sample mode'});const session=await requireSession(req,res);if(!session)return;json(res,200,{passkeys:await(await passkeyAPI()).list(session.userId),note:'Optional passkeys for this workspace only. Keep your original Google or verified-email sign-in for recovery. Removing a passkey revokes other app sessions, not a copied or synced passkey on your devices.'});});
+for(const purpose of ['register','authenticate']){
+ route('POST','/api/passkeys/'+purpose+'/options',async(req,res)=>{
+  if(limited(req,'passkey',15))return json(res,429,{error:'Wait a minute before trying again'});
+  const session=await getSession(req);const binding=crypto.randomBytes(32).toString('base64url');
+  try{const options=await(await passkeyAPI()).begin({purpose,session,binding});res.setHeader('set-cookie',`nl_passkey=${binding}.${hmacSign(config.sessionSecret,binding)}; HttpOnly; SameSite=Strict; Path=/api/passkeys; Max-Age=300${config.nodeEnv==='production'?'; Secure':''}`);json(res,200,options);}catch(err){json(res,400,{error:err.message});}
+ });
+ route('POST','/api/passkeys/'+purpose+'/verify',async(req,res)=>{
+  if(limited(req,'passkey',15))return json(res,429,{error:'Wait a minute before trying again'});
+  const binding=passkeyBinding(req);if(!binding)return json(res,400,{error:'Passkey challenge missing. Start again'});
+  const body=await readBody(req).catch(()=>null);const session=await getSession(req);let result;
+  try{result=await(await passkeyAPI()).finish({purpose,session,binding,response:body});}catch{return json(res,400,{error:'Passkey challenge unavailable. Start again'});}
+  if(result.error)return json(res,400,{error:result.error});
+  if(purpose==='authenticate')res.setHeader('set-cookie',`nl_session=${result.sessionId}.${hmacSign(config.sessionSecret,result.sessionId)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3600${config.nodeEnv==='production'?'; Secure':''}`);
+  json(res,200,{ok:true});
+ });
+}
+route('DELETE','/api/passkeys/:id',async(req,res)=>{const session=await requireSession(req,res);if(!session)return;try{const ok=await(await passkeyAPI()).remove({id:req.params.id,session});json(res,ok?200:404,{ok});}catch(err){json(res,400,{error:err.message});}});
+
 route('POST', '/api/demo/start', async (req, res) => {
   if (config.mode() !== 'demo') return json(res, 400, { error: 'demo ingest is only available without Google credentials' });
   await setSession(res, DEMO_USER);

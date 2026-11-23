@@ -1,6 +1,6 @@
 // Workspace portability and removal. Credentials are never part of an export.
-export const WORKSPACE_COLLECTIONS = ['connections','events','runs','approvals','actions','memories','delegations','processing','jobs','calendar','taskStates','packSettings','sessions','oauthStates','budgets','attachmentReviews','networkMetrics','contextRecords'];
-const EXPORT_COLLECTIONS = WORKSPACE_COLLECTIONS.filter(n => !['connections','sessions','oauthStates'].includes(n));
+export const WORKSPACE_COLLECTIONS = ['connections','events','runs','approvals','actions','memories','delegations','processing','jobs','calendar','taskStates','packSettings','sessions','oauthStates','budgets','attachmentReviews','networkMetrics','contextRecords','passkeys','passkeyChallenges'];
+const EXPORT_COLLECTIONS = WORKSPACE_COLLECTIONS.filter(n => !['connections','sessions','oauthStates','passkeys','passkeyChallenges'].includes(n));
 export async function exportWorkspace({ store, userId, box }) {
   const user = await store.get('users', userId);
   const dek = user?.wrappedDek ? box.unwrapDek(user.wrappedDek) : null;

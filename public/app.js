@@ -53,7 +53,7 @@ async function loadTab() {
     if (state.tab === 'activity') await loadActivity();
     if (state.tab === 'audit') await loadAudit();
     if (state.tab === 'memory') await loadMemory();
-    if (state.tab === 'settings') await loadSettings();
+    if (state.tab === 'settings') {await loadSettings();await loadPasskeys();}
   } catch (err) {
     if (String(err.message).includes('not signed in')) return showSignedOut();
     toast(err.message);
@@ -62,6 +62,7 @@ async function loadTab() {
 
 function showSignedOut(target = '#approval-list') {
   $(target).innerHTML = `<div class="auth-card"><div class="eyebrow">YOUR PRIVATE WORKSPACE</div><h3>Welcome to NexusLife.</h3><p class="hint">Choose how to sign in. Inbox access is separate and optional. Google and email logins have separate workspaces, even for the same address.</p>${state.status?.googleConfigured ? '<a class="login-link" href="/api/auth/google/start">Continue with Google</a><p class="hint">Google sign-in is in private testing.</p>' : ''}${state.status?.emailAuth?.enabled ? `<div class="auth-divider">or use your email</div><form id="email-auth-form"><label for="auth-email">Email address</label><input id="auth-email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"><label for="auth-password">Password</label><input id="auth-password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="At least 12 characters"><div class="card-actions"><button class="primary" type="submit" name="intent" value="login">Sign in</button><button class="ghost" type="submit" name="intent" value="signup">Create account</button></div><div class="card-actions"><button class="text-button" type="button" id="email-reset">Forgot password?</button><button class="text-button" type="button" id="email-resend">Resend verification</button></div><p id="email-auth-message" class="hint" role="status" aria-live="polite">Verify your address before your first sign-in. Passwords go directly to Firebase, never to NexusLife. Email sessions last one hour.</p></form>` : ''}</div>`;
+  const pk=document.createElement('button');pk.disabled=state.status?.demo===true;pk.className='ghost';pk.textContent='Sign in with a passkey';pk.onclick=()=>performPasskey('authenticate');$(target).querySelector('.auth-card').append(pk);
   const form = $('#email-auth-form');
   if (!form) return;
   form.addEventListener('submit', e => { e.preventDefault(); emailAuth(e.submitter?.value || 'login'); });
@@ -634,3 +635,13 @@ async function loadContextRecords(){
  document.querySelectorAll('[data-context-delete]').forEach(b=>b.addEventListener('click',async()=>{try{await api('/api/context-records/'+encodeURIComponent(b.dataset.contextDelete),{method:'DELETE'});await loadContextRecords();}catch(e){$('#context-status').textContent=e.message;}}));
 }
 $('#context-form').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;try{const sourceIds=[...$('#context-sources').selectedOptions].map(o=>o.value);if(sourceIds.length>5)throw Error('Choose at most five saved messages');await api('/api/context-records',{method:'POST',body:JSON.stringify({kind:$('#context-kind').value,status:'active',title:$('#context-title').value,text:$('#context-text').value,sourceIds})});e.target.reset();await loadContextRecords();$('#context-status').textContent='Private record saved. No task, grant or external action created.';}catch(err){$('#context-status').textContent=err.message;}finally{button.disabled=false;}});
+
+async function performPasskey(purpose){
+ try{if(!window.PublicKeyCredential||!window.SimpleWebAuthnBrowser)throw Error('Passkeys are not available in this browser. Use your original sign-in method.');
+ const optionsJSON=await api('/api/passkeys/'+purpose+'/options',{method:'POST',body:'{}'});
+ const response=purpose==='register'?await SimpleWebAuthnBrowser.startRegistration({optionsJSON}):await SimpleWebAuthnBrowser.startAuthentication({optionsJSON});
+ await api('/api/passkeys/'+purpose+'/verify',{method:'POST',body:JSON.stringify(response)});
+ if(purpose==='authenticate')location.reload();else{toast('Passkey added. Keep your original sign-in for recovery.');await loadPasskeys();}
+ }catch(err){toast(err.name==='NotAllowedError'?'Passkey request cancelled. Your existing sign-in still works.':err.message);}
+}
+async function loadPasskeys(){const el=$('#passkey-list');if(!el)return;const add=$('#add-passkey');add.disabled=!state.status?.signedIn||state.status?.demo;add.onclick=()=>performPasskey('register');if(add.disabled){el.textContent='Available only in a private signed-in workspace.';return;}const data=await api('/api/passkeys');el.innerHTML=data.passkeys.map((p,i)=>`<div class="card"><h4>Passkey ${i+1}</h4><p>Added ${esc(fmtTime(p.createdAt))}</p><p class="hint">${p.lastUsedAt?'Last used '+esc(fmtTime(p.lastUsedAt)):'Not used to sign in yet'}. ${p.backedUp?'Authenticator reports a backup.':'No backup reported by authenticator.'}</p><button class="danger ghost" data-passkey-remove="${esc(p.id)}">Remove passkey</button></div>`).join('')||'<p>No passkeys added.</p>';el.querySelectorAll('[data-passkey-remove]').forEach(b=>b.onclick=async()=>{if(!confirm('Remove this passkey and revoke all other app sessions? Keep your original sign-in for recovery.'))return;try{await api('/api/passkeys/'+encodeURIComponent(b.dataset.passkeyRemove),{method:'DELETE'});await loadPasskeys();toast('Passkey removed. Other app sessions revoked.');}catch(e){toast(e.message);}});}

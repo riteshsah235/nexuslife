@@ -123,9 +123,10 @@ These are remaining original outcomes, not permission blockers:
 - Per-worker credential/capability boundary and egress restrictions beyond
   current modules/read-only service shape. Shared server process is not an
   isolated-worker or least-IAM proof.
-- Passkey enrollment/login/recovery, structured audit/secret rotation and
-  incident/abuse operations. Authentication changes require careful recovery
-  acceptance; do not lock out the working identity path.
+- Structured audit/secret rotation and
+  incident/abuse operations. Passkeys now have optional existing-identity enrollment/login/removal;
+  original provider sign-in remains recovery. Real-device recovery acceptance
+  remains unverified; never lock out the working identity path.
 - Hosted maintenance acceptance, secured operator runner, real-size performance
   acceptance and recovery/key-custody validation. These are prerequisites for
   encryption activation, not a reason to migrate first.
@@ -212,3 +213,20 @@ file reads/writes/child spawning are denied and application environment is absen
 PDF fetch remains disabled in parser code. Node permissions do not provide a
 complete OS or network egress sandbox; dependency files remain readable. This
 narrows PDF credential/data access, not the whole per-agent IAM/egress blueprint.
+
+
+## Optional existing-identity passkeys
+
+WebAuthn registration/login using pinned SimpleWebAuthn dependencies. No new
+account, email merge or automatic enrollment. Fresh verified identity is required
+to add/remove a credential; browser-bound five-minute single-use challenges,
+required user verification, exact origin/RP validation, discoverable user handle,
+verified signatures/counters and transactional session creation. Sample mode is
+server-blocked. At most five credentials, public-key metadata only, excluded from
+portable exports and removed with workspace deletion. Removal revokes other app
+sessions. Provider Google/verified-email login remains independent recovery; no
+recovery codes or provider identity changes. Private keys never reach the app.
+Local Chrome virtual-authenticator enrollment, cryptographic sign-in and removal
+passed with synthetic identity. This is not a real-device compatibility/recovery
+study or independent authentication security review. No real owner enrolled.
+Official implementation reference: https://simplewebauthn.dev/docs/packages/server

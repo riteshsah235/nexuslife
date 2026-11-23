@@ -21,6 +21,8 @@
     "@electric-sql/pglite": "^0.5.17"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1"
   }
