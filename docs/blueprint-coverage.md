@@ -71,6 +71,10 @@ scope source; implementation substitutions below are explicit.
   source-linked date checks on open. No guessed relative dates, transaction totals,
   payment authority, saved finance index or timely notification promise. Underlying
   mail remains unencrypted pending recovery, no separate Ledger copy is saved.
+- Source review plans adapt a bounded review order to matching copied action lines
+  and source dates, preserve conflicting dates and ask about missing outcomes/dates.
+  No tasks, commitments, dependencies, model-selected tools or execution are created;
+  the original adaptive execution planner remains incomplete.
 - Owner-bound saved encrypted PDF pages join Knowledge source briefs, action lines
   and possible milestones with message/page/character proof. Read-only decrypt on
   request, no new Gmail read, model input or vector index.
