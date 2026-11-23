@@ -540,6 +540,48 @@ route('GET', '/api/ledger', async (req, res) => {
   json(res, 200, { ...result, note: 'Read from messages you already synced. An amount here is text found in a message, not a verified transaction. No totals: synced mail is not a complete record of spending.' });
 });
 
+route('GET', '/api/packs', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const { PACKS, PENDING_PACKS } = await import('./packs.js');
+  const doc = (await store.findBy('packSettings', { userId: session.userId }))[0];
+  const enabled = doc?.enabled || [];
+  json(res, 200, {
+    demo: session.userId === DEMO_USER,
+    packs: PACKS.map((p) => ({ ...p, enabled: session.userId === DEMO_USER ? true : enabled.includes(p.id) })),
+    pending: PENDING_PACKS
+  });
+});
+
+route('PUT', '/api/packs', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  if (session.userId === DEMO_USER) return json(res, 403, { error: 'The shared sample workspace cannot keep personal pack settings. Sign in to a private workspace first.' });
+  const body = await readBody(req).catch(() => null);
+  const { validPackIds } = await import('./packs.js');
+  if (!body || !validPackIds(body.enabled)) return json(res, 400, { error: 'enabled must be a list of known pack ids' });
+  const enabled = [...new Set(body.enabled)];
+  await store.upsertBy('packSettings', { userId: session.userId }, { id: `packs-${session.userId}`, userId: session.userId, enabled, updatedAt: new Date().toISOString() });
+  await audit.append(session.userId, 'packs.updated', { enabled });
+  json(res, 200, { ok: true, enabled });
+});
+
+route('GET', '/api/packs/output', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const userId = session.userId;
+  const { PACKS, packOutput } = await import('./packs.js');
+  const [events, states, runs, settings] = await Promise.all([
+    store.findBy('events', { userId }),
+    store.findBy('taskStates', { userId }),
+    store.findBy('runs', { userId }),
+    store.findBy('packSettings', { userId })
+  ]);
+  // The shared demo cannot save toggles, so it previews every built pack.
+  const enabled = userId === DEMO_USER ? PACKS.map((p) => p.id) : (settings[0]?.enabled || []);
+  const tasksResult = deriveTasks(events, states, runs);
+  const now = new Date();
+  const outputs = enabled.map((id) => ({ id, name: PACKS.find((p) => p.id === id)?.name || id, output: packOutput(id, { events, tasksResult, now }) })).filter((o) => o.output);
+  json(res, 200, { outputs, note: 'Pack results read only mail and tasks already in this workspace. Details found in message text are unconfirmed until you check the source.' });
+});
+
 route('POST', '/api/tasks/:id/state', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
   if (session.userId === DEMO_USER) return json(res, 403, { error: 'The shared sample workspace cannot keep personal task states. Sign in to a private workspace first.' });
@@ -585,7 +627,9 @@ route('GET', '/api/brief', async (req, res) => {
     }
   } catch { availability = { status: 'not_checked', label: 'Availability could not be checked right now', todayBusy: [], freeToday: [] }; }
   const lastJob = jobs.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] || null;
-  json(res, 200, buildBrief({ tasksResult, pendingApprovals: pending, availability, lastJob }));
+  const { buildEveningReview } = await import('./packs.js');
+  const dayReview = buildEveningReview({ events, tasksResult, states, now: new Date() });
+  json(res, 200, { ...buildBrief({ tasksResult, pendingApprovals: pending, availability, lastJob }), dayReview });
 });
 
 route('GET', '/api/audit', async (req, res) => {

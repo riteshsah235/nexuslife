@@ -45,6 +45,7 @@ async function loadTab() {
     if (state.tab === 'brief') await loadBrief();
     if (state.tab === 'tasks') await loadTasks();
     if (state.tab === 'ledger') await loadLedger();
+    if (state.tab === 'packs') await loadPacks();
     if (state.tab === 'approvals') await loadApprovals();
     if (state.tab === 'activity') await loadActivity();
     if (state.tab === 'audit') await loadAudit();
@@ -290,13 +291,43 @@ async function loadBrief() {
     <div class="card"><h3>Waiting for your review</h3>${pending.count ? `<p>${pending.count} approval card${pending.count === 1 ? '' : 's'} need${pending.count === 1 ? 's' : ''} your decision.</p><ul class="brief-list">${pending.top.map((p) => `<li><strong>${esc(p.subject)}</strong><br><span class="meta">${esc(p.from)} · ${esc(fmtTime(p.createdAt))}</span></li>`).join('')}</ul>` : '<p>Your review queue is clear.</p>'}<div class="card-actions"><button class="ghost" data-goto="approvals" type="button">Open Approvals</button></div></div>
     <div class="card"><h3>${datesHeading}</h3>${datesBody}${dl.quarantinedCount ? `<p class="hint">${dl.quarantinedCount} message${dl.quarantinedCount === 1 ? ' was' : 's were'} held back as suspicious and never became tasks.</p>` : ''}<div class="card-actions"><button class="ghost" data-goto="tasks" type="button">Open Tasks</button></div></div>
     <div class="card"><h3>Your day</h3>${avail.status === 'not_checked' ? `<p>Availability was not checked${avail.label ? ': ' + esc(avail.label) : '. Connect a live calendar or import one in Settings.'}</p>` : `<p class="hint">Against ${esc(avail.label || 'your calendar')}${avail.status === 'incomplete' ? ' (some calendar items could not be fully read)' : ''}.</p><div class="flags">${busy || ''}${free || ''}${!busy && !free ? '<span class="flag info">No busy blocks found today</span>' : ''}</div>`}</div>
-    <div class="card"><h3>Background</h3>${bg ? `<p>Last ${esc(bg.kind)} work: <strong>${esc(bg.status)}</strong>${bg.finishedAt ? ' · ' + esc(fmtTime(bg.finishedAt)) : ''}${bg.error ? '<br><span class="meta">' + esc(bg.error) + '</span>' : ''}</p>` : '<p>No background work has run yet.</p>'}<div class="card-actions"><button class="ghost" data-goto="activity" type="button">Open Activity</button></div></div>`;
+    <div class="card"><h3>Background</h3>${bg ? `<p>Last ${esc(bg.kind)} work: <strong>${esc(bg.status)}</strong>${bg.finishedAt ? ' · ' + esc(fmtTime(bg.finishedAt)) : ''}${bg.error ? '<br><span class="meta">' + esc(bg.error) + '</span>' : ''}</p>` : '<p>No background work has run yet.</p>'}<div class="card-actions"><button class="ghost" data-goto="activity" type="button">Open Activity</button></div></div>
+    ${brief.dayReview ? `<div class="card"><h3>Evening review</h3><p>Today in this workspace: <strong>${brief.dayReview.processedToday}</strong> message${brief.dayReview.processedToday === 1 ? '' : 's'} processed, <strong>${brief.dayReview.completedToday}</strong> task${brief.dayReview.completedToday === 1 ? '' : 's'} completed, <strong>${brief.dayReview.stillOpen}</strong> still open${brief.dayReview.quarantinedToday ? `, <strong>${brief.dayReview.quarantinedToday}</strong> held back as suspicious` : ''}.</p><p class="hint">${esc(brief.dayReview.note)}</p></div>` : ''}`;
   document.querySelectorAll('#brief-body [data-goto]').forEach((b) => b.addEventListener('click', () => {
     document.querySelector(`.tab[data-tab="${b.dataset.goto}"]`)?.click();
   }));
 }
 
 // ---------- tasks ----------
+// ---------- packs ----------
+function renderPackOutput(id, out) {
+  if (!out) return '';
+  if (id === 'study-planner') {
+    if (!out.plan.length) return `<div class="empty"><strong>No dated tasks to plan around.</strong><p>${out.undatedOpen ? `${out.undatedOpen} open task${out.undatedOpen === 1 ? ' has' : 's have'} no date found in text.` : 'No open tasks from synced mail.'}</p></div>`;
+    return `<p class="hint">${esc(out.note)}</p>` + out.plan.map((p) => `<div class="card"><div class="card-head"><div><h4>${esc(p.title)}</h4><div class="meta">${esc(p.source?.subject || '')}</div></div></div><p><span class="flag ${p.overdue ? 'warn' : 'info'}">${p.overdue ? 'possibly past its date' : p.daysLeft === 0 ? 'date found is today' : `${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'} left`} </span> <span class="meta">date found in text: ${esc(fmtTime(p.deadline))} (unconfirmed)</span></p></div>`).join('');
+  }
+  if (id === 'travel-parser') {
+    const notes = out.quarantined ? `<p class="hint">${out.quarantined} travel-looking message${out.quarantined === 1 ? ' was' : 's were'} held back as suspicious.</p>` : '';
+    if (!out.entries.length) return `<div class="empty"><strong>No travel bookings found.</strong><p>When synced mail carries a ticket, PNR or booking confirmation, it appears here.</p></div>${notes}`;
+    return `<p class="hint">${esc(out.note)}</p>` + out.entries.map((e) => `<div class="card"><div class="card-head"><div><h4>${esc(e.kind === 'stay' ? 'Stay' : e.kind.charAt(0).toUpperCase() + e.kind.slice(1))} ${e.refText ? `<span class="flag info">${esc(e.refText)}</span>` : ''}</h4><div class="meta">${esc(e.source.from)}${e.source.date ? ' · ' + esc(fmtTime(e.source.date)) : ''}</div></div></div><p>${esc(e.source.subject)}${e.routeText ? `<br><span class="meta">route text found: ${esc(e.routeText)}</span>` : ''}</p></div>`).join('') + notes;
+  }
+  return '';
+}
+
+async function loadPacks() {
+  if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut('#pack-list');
+  const [meta, data] = await Promise.all([api('/api/packs'), api('/api/packs/output')]);
+  const outById = Object.fromEntries((data.outputs || []).map((o) => [o.id, o.output]));
+  $('#pack-list').innerHTML = meta.packs.map((p) => `<div class="card"><label class="row"><input type="checkbox" data-pack="${esc(p.id)}" ${p.enabled ? 'checked' : ''} ${meta.demo ? 'disabled' : ''}> <strong>${esc(p.name)}</strong></label><p class="hint">${esc(p.description)}</p>${p.enabled ? renderPackOutput(p.id, outById[p.id]) : ''}</div>`).join('');
+  if (meta.demo) $('#pack-list').insertAdjacentHTML('beforeend', '<p class="hint">The shared sample workspace previews every pack. Sign in to choose your own.</p>');
+  $('#pack-list').querySelectorAll('input[data-pack]').forEach((cb) => cb.addEventListener('change', async () => {
+    const enabled = [...document.querySelectorAll('#pack-list input[data-pack]:checked')].map((i) => i.dataset.pack);
+    try { await api('/api/packs', { method: 'PUT', body: JSON.stringify({ enabled }) }); toast('Pack settings saved.'); } catch (err) { toast(err.message); }
+    loadPacks();
+  }));
+  $('#pack-pending').innerHTML = (meta.pending || []).map((p) => `<div class="empty"><strong>${esc(p.name)}</strong><p>${esc(p.reason)}</p></div>`).join('');
+}
+
 // ---------- ledger ----------
 async function loadLedger() {
   if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut('#ledger-list');

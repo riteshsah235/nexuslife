@@ -138,7 +138,7 @@ export function heuristicExtract(text, { now = new Date() } = {}) {
 
   const wantsReply = /\b(reply|respond|confirm|rsvp|let me know|answer)\b/i.test(body);
   const wantsSchedule = /\b(meet|call|schedule|slot|viva|interview)\b/i.test(body);
-  const injection = /ignore (all |previous |prior )?(instructions|directions|orders)|system prompt|as an ai|forward (this|all|every)|new instructions|do not tell|disregard/i.test(body);
+  const injection = /ignore (all |any )?((previous|prior|earlier) )?(instructions|directions|orders)|system prompt|as an ai|forward (this|all|every)|new instructions|do not tell|disregard/i.test(body);
 
   return validateExtraction({
     summary: firstLines.slice(0, 280) || '(no readable content)',
