@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
+import{hostedV2Diagnostic}from'./hostedV2Diagnostic.js';
 import {persistIngress,reconcileIngress} from './ingress.js';
 import { loadConfig, randomId } from './config.js';
 import { Store } from './store.js';
@@ -219,6 +220,14 @@ function route(method, pattern, handler) {
 }
 
 route('GET', '/health', (req, res) => json(res, 200, { ok: true, mode: config.mode(), revision: config.revision }));
+
+let diagnosticV2Active=false;
+route('POST','/api/diagnostics/fixed-v2-20261123',async(req,res)=>{
+ const session=await requireSession(req,res);if(!session)return;
+ const user=await store.get('users',session.userId);if(!user||user.email?.toLowerCase()!==config.allowedGoogleEmail)return json(res,403,{error:'Not available'});
+ if(diagnosticV2Active)return json(res,409,{error:'Diagnostic active'});diagnosticV2Active=true;
+ try{json(res,200,await hostedV2Diagnostic(store));}finally{diagnosticV2Active=false;}
+});
 
 route('GET', '/api/status', async (req, res) => {
   const userId = await currentUser(req);
