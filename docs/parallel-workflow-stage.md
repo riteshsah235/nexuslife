@@ -108,3 +108,27 @@ verification that unfinished v2 jobs do not spend attempts. Re-enable resumes
 validated missing nodes. Deploying pre-v2 code or converting stored v2 records is
 not a safe rollback. Already-created local review cards stay as review records;
 no email or calendar action is created by v2.
+
+## Hosted isolated acceptance, 23 November2026
+
+Temporary authenticated fixed-fixture route at revision072a17e passed against
+hosted PostgreSQL. A collection namespace distinct from every app collection
+was hardcoded, with a single synthetic owner and marker. The diagnostic accepted
+no parameters, denied foreign owners/collections, used heuristic-only inference
+and an unavailable synthetic calendar, and never used provider adapters.
+
+Phase1 persisted extract/checklist, forced calendar failure and confirmed four
+paused queue checks left the job attempt unchanged. A separate request built a
+new processing/dispatcher object and resumed the same stored run. Result: seven
+completed nodes, one local review card, zero actions, seven valid hash-linked
+synthetic audit rows. Cleanup removed only namespace records matching the fixed
+owner and marker; remaining fixture payload count was zero. One content-free
+completion receipt remains to prevent repeated fixture creation during removal.
+Temporary route, module, page and script were removed immediately afterward.
+
+This is hosted queue/dispatcher/database synthetic acceptance, not a real process
+restart, real-mail/model quality, live-calendar acceptance, capacity or independent
+security review. Real owners stayed on v1 with parallelflagfalse throughout.
+Recommendation: retain default-off until a reviewed activation plan includes a
+new genuine-event observation and compatible pause fallback. No user approval
+of a technical flag is implied or needed by this recommendation itself.
