@@ -36,6 +36,10 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 - The beta reserves at most **40 AI message-processing attempts per UTC day across the deployment**. One queue item is processed per worker tick (about a minute), not an unlimited parallel batch. Free provider token/rate limits can still cause earlier fallback. This app's quota does not override provider limits.
 - A fixed synthetic AI check in Settings verifies real extraction and reply generation without reading Gmail or altering existing cards. It is limited to two checks per workspace and ten per deployment per UTC day. Failed checks count toward these limits.
 
+### Checkpointed workflow graph
+
+The hosted read-only deployment can opt new runs into `ENABLE_WORKFLOW_GRAPH=true`. A fixed versioned graph checkpoints structured outputs and resumes after interruption, with owner/source checks, lease fencing, queue cancellation and a three-claim budget. Local approval creation and its checkpoint commit together in PostgreSQL. Calendar and policy are refreshed at the review boundary. It does not enable Gmail drafts or sending. Legacy history is not migrated. Disabling the flag pauses unfinished graph runs without deleting them. See [rollout and recovery](docs/workflow-v1.md) for limits and the pause procedure. This is not an adaptive planner or parallel worker system.
+
 ### Durable read-only jobs
 
 `POST /api/sync` returns **202 Accepted** and a job identifier. It does not mean mail has finished processing. Activity shows queued, running, completed, cancelled and failed work, attempts, and a manual refresh/retry control.
@@ -95,6 +99,7 @@ Copy `.env.example` into your deployment's secure environment settings. Do not c
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Web OAuth client from the operator's own Google project |
 | `ALLOWED_GOOGLE_EMAIL` | Approved **Gmail connection** account, not an identity-login account filter |
 | `SEND_ENABLED=false` | Must remain false; live startup rejects true |
+| `ENABLE_WORKFLOW_GRAPH=false` | Default off; opt new runs into the read-only checkpointed fixed graph |
 | `ENABLE_DRAFTS=false` | Must remain false in this release |
 | `USER_TIMEZONE` | IANA zone used for bare times found in email text, e.g. `Asia/Kolkata`; default `UTC`, invalid values fall back to UTC |
 | `ENABLE_CALENDAR` | `true` adds the read-only Calendar scope to the Gmail connection; default false |

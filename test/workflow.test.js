@@ -179,3 +179,11 @@ test('PostgreSQL JSONB field ordering preserves real pipeline replay validators'
   const r=await runEvent({...f,store,services});assert.equal(r.state,'approval_pending');assert.equal(r.workflow.attempts,2);
  }finally{await db.close();f.clean();}
 });
+test('failed legacy queue run stays legacy after enabling new graph',async()=>{
+ const f=fixture();try{
+  await f.store.insert('runs',{id:'old',eventId:'event',userId:'alice',state:'failed',steps:[]});
+  const p=createProcessing({...f,config:{...f.config,mode:()=> 'demo'},services:f.services,syncGmail:async()=>({})});
+  await p.queue.enqueue('alice','event','event',{eventId:'event'});await p.tick();
+  const r=f.store.all('runs')[0];assert.equal(r.state,'approval_pending');assert.equal(r.workflow,undefined);
+ }finally{f.clean();}
+});

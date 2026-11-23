@@ -44,7 +44,7 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
       }
       // Never pass the original mutable global config to a tenant's pipeline.
       const scoped = { ...config, llmProvider: aiAllowed ? config.llmProvider : 'heuristic',
-        inferenceApproved: aiAllowed, enableDrafts: false, sendEnabled: false };
+        inferenceApproved: aiAllowed, enableWorkflowGraph: oldRun && !oldRun.workflow ? false : config.enableWorkflowGraph, enableDrafts: false, sendEnabled: false };
       const run = await runEvent({ store, audit, config: scoped, services: { getBusy: services.getBusy, calendarStatus: services.calendarStatus }, event, jobContext: {id:job.id,claimId:job.claimId} });
       if (run.state === 'failed') throw new Error('Processing failed');
       await store.update('events', event.id, { status: 'processed', processedAt: new Date(now()).toISOString() });
