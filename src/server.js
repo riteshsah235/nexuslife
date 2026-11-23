@@ -331,8 +331,12 @@ route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
     if(saved.purpose==='stepup'){
       const age=Date.now()/1000-idClaims.auth_time;
       if(userId!==saved.userId||!Number.isFinite(age)||age<0||age>300)return authRedirect(res,{auth_error:'fresh_verification_required'});
-      await store.update('sessions',current.id,{stepUpAt:new Date(idClaims.auth_time*1000).toISOString()});
-      await audit.append(userId,'account.step_up',{provider:'google'});
+      await store.mutate(async tx=>{
+        const live=await tx.get('sessions',current.id);
+        if(!live||live.userId!==saved.userId||Date.parse(live.expiresAt||new Date(Date.parse(live.createdAt)+604800000).toISOString())<=Date.now())throw Error('Session changed');
+        await tx.update('sessions',current.id,{stepUpAt:new Date(idClaims.auth_time*1000).toISOString()});
+        await new AuditLog(tx)._append(userId,'account.step_up',{provider:'google'});
+      });
       return authRedirect(res,{auth:'verified_again'});
     }
     if (saved.purpose === 'connect') {

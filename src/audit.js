@@ -65,12 +65,16 @@ function canonical(value) {
 }
 
 // Never write secrets or full message bodies into the audit trail.
-function redact(details) {
-  const out = {};
-  for (const [k, v] of Object.entries(details || {})) {
-    if (/token|secret|password|key$/i.test(k)) {out[k] = '[redacted]';continue;}
-    if (typeof v === 'string' && v.length > 500) {out[k] = v.slice(0, 500) + '...';continue;}
-    out[k] = v;
+function redact(details,depth=0) {
+  if(depth>5)return '[depth-limited]';
+  if(typeof details==='string')return details.slice(0,500);
+  if(details===null||typeof details==='boolean'||typeof details==='number')return details;
+  if(Array.isArray(details))return details.slice(0,30).map(v=>redact(v,depth+1));
+  if(!details||typeof details!=='object')return null;
+  const out={};
+  for(const[k,v]of Object.entries(details).slice(0,50)){
+    if(/token|secret|password|key$|authorization|cookie|credential|passcode|private.?key|recovery.?code/i.test(k)){out[k]='[redacted]';continue;}
+    out[k]=redact(v,depth+1);
   }
   return out;
 }

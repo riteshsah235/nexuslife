@@ -50,3 +50,8 @@ test('secrets never enter the audit trail', async () => {
   assert.equal(entries[0].details.refreshToken, '[redacted]');
   assert.equal(entries[0].details.email, 'a@b.c');
 });
+test('audit details redact nested secret fields and bound deeply nested/large input',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nl-audit-nested-'));const store=new Store(dir);const audit=new AuditLog(store);try{
+ const row=await audit.append('u','test',{nested:{accessToken:'synthetic-sensitive-token',cookie:'synthetic-cookie',visible:'ok'},array:[{password:'synthetic-password'}],long:'x'.repeat(1000),deep:{a:{b:{c:{d:{e:{secret:'synthetic-deep'}}}}}}});const text=JSON.stringify(row);for(const value of ['synthetic-sensitive-token','synthetic-cookie','synthetic-password','synthetic-deep'])assert.ok(!text.includes(value));assert.equal(row.details.long.length,500);assert.equal(row.details.nested.visible,'ok');assert.equal((await audit.verify()).ok,true);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
