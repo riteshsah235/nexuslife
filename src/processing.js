@@ -13,7 +13,7 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
       const connection = (await store.findBy('connections', { userId: job.userId, status: 'active' }))[0];
       if (!connection) return { skipped: 'Gmail disconnected' };
       // This handler only reads Gmail and queues local event processing.
-      const result = await syncGmail(job.userId);
+      const result = await syncGmail(job.userId,{id:job.id,claimId:job.claimId});
       await store.upsertBy('processing', { userId: job.userId }, { ...(await settings(job.userId)), id: 'processing-' + job.userId, lastSyncAt: new Date(now()).toISOString() });
       return result;
     },

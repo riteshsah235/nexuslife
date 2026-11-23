@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
+import {persistIngress,reconcileIngress} from './ingress.js';
 import { loadConfig, randomId } from './config.js';
 import { Store } from './store.js';
 import { connectPgStore } from './pgStore.js';
@@ -190,42 +191,20 @@ const services = {
   }
 };
 
-async function syncGmail(userId) {
+async function syncGmail(userId,jobContext) {
   const token = await liveAccessToken(userId);
   if (!token) throw new Error('Connect Gmail before syncing your inbox');
+  const recovery=await reconcileIngress({store,userId,jobContext});
   const ids = await gmail.listMessageIds(token, { maxResults: 10 });
   let synced = 0;
   for (const id of ids) {
     const existing = (await store.findBy('events', { userId, externalId: id }))[0];
-    if (existing) {
-      if (existing.status !== 'processed') await processing.queue.enqueue(userId, 'event', existing.id, { eventId: existing.id });
-      continue;
-    }
-    const msg = await gmail.getMessage(token, id);
-    const fromMatch = msg.from.match(/^(.*?)\s*<([^>]+)>$/);
-    const [event, created] = await store.insertOnce('events', { userId, externalId: msg.id }, {
-      id: randomId('evt-'),
-      userId,
-      source: 'gmail',
-      externalId: msg.id,
-      threadId: msg.threadId,
-      from: fromMatch ? fromMatch[2] : msg.from,
-      fromName: fromMatch ? fromMatch[1].replace(/"/g, '') : msg.from,
-      participants: [fromMatch ? fromMatch[2] : msg.from],
-      subject: msg.subject,
-      date: msg.date,
-      snippet: msg.snippet,
-      bodyText: msg.bodyText,
-      attachments: msg.attachments,
-      receivedAt: new Date().toISOString(),
-      status: 'new'
-    });
-    if (!created) { await processing.queue.enqueue(userId, 'event', event.id, { eventId: event.id }); continue; }
-    await audit.append(userId, 'gmail.message.ingested', { externalId: msg.id, subject: (msg.subject || '').slice(0, 120) });
-    await processing.queue.enqueue(userId, 'event', event.id, { eventId: event.id });
-    synced += 1;
+    if(existing)continue;
+    const msg=await gmail.getMessage(token,id);
+    const result=await persistIngress({store,userId,message:msg,jobContext});
+    if(result.created)synced++;
   }
-  return { synced };
+  return { synced, reconciled:recovery.queued,window:'Latest 10 inbox messages from the past 7 days only; not complete inbox history' };
 }
 
 const processing = createProcessing({ store, audit, config, services, syncGmail });
