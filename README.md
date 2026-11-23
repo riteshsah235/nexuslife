@@ -52,7 +52,7 @@ Inbox triage assigns read-only rules suggestions to already-synced processed mai
 
 ### Checkpointed workflow graph
 
-The hosted read-only deployment can opt new runs into `ENABLE_WORKFLOW_GRAPH=true`. A fixed versioned graph checkpoints structured outputs and resumes after interruption, with owner/source checks, lease fencing, queue cancellation and a three-claim budget. Local approval creation and its checkpoint commit together in PostgreSQL. Calendar and policy are refreshed at the review boundary. It does not enable Gmail drafts or sending. Legacy history is not migrated. Disabling the flag pauses unfinished graph runs without deleting them. See [rollout and recovery](docs/workflow-v1.md) for limits and the pause procedure. This is not an adaptive planner or parallel worker system.
+The hosted read-only deployment can opt new runs into `ENABLE_WORKFLOW_GRAPH=true`. A fixed versioned graph checkpoints structured outputs and resumes after interruption, with owner/source checks, lease fencing, queue cancellation and a three-claim budget. Local approval creation and its checkpoint commit together in PostgreSQL. Calendar and policy are refreshed at the review boundary. It does not enable Gmail drafts or sending. Legacy history is not migrated. Disabling the flag pauses unfinished graph runs without deleting them. See [rollout and recovery](docs/workflow-v1.md) for limits and the pause procedure. This is not an adaptive planner. Optional v2 fixed parallelism (calendar/checklist only) is implemented behind default-off `ENABLE_PARALLEL_WORKFLOW`; the current release keeps v1 active. V1 runs are never converted. See [v2 staging and pause procedure](docs/parallel-workflow-stage.md).
 
 ### Durable read-only jobs
 
@@ -206,7 +206,7 @@ Before a release:
 2. Run the tests, dependency audit and browser acceptance.
 3. Check environment flags, callback origin, stable keys and database TLS. Never rotate the encryption master key during an ordinary code deploy.
 4. Deploy an atomic commit, then verify sign-in and retained private data after restart.
-5. On a failed release, use Render's supported rollback for a recent prior deploy. Review database compatibility before reverting a migration. The changes in this release add indexes and optional identity metadata without deleting existing users or Gmail connections.
+5. To pause a failed optional workflow stage, redeploy the current compatible code to the same URL with that feature flag off. Do not downgrade the code reader across persisted workflow or encryption versions. No live encryption migration is part of this release. Preserve records and investigate before any data change.
 
 Do not roll back a working release merely to change the URL. The existing URL stays the same on redeployment.
 
@@ -214,7 +214,7 @@ Do not roll back a working release merely to change the URL. The existing URL st
 
 This is **not** a claim of unlimited users, tested high concurrency, production SLA, independent security review or completed Blueprint v2.0.
 
-- Confirm the required login methods and choose a verified-email service if arbitrary-provider email login is required.
+- Verify account recovery and real-user onboarding for the existing Google and verified Firebase email/password methods. Passkeys and multi-user acceptance remain engineering/validation gaps, not completed features.
 - Complete the applicable Google branding, privacy/domain and data-access review before broad Gmail onboarding. Do not bypass test-user or verification restrictions.
 - Establish terms/privacy disclosures, consent/retention policy, user export/deletion, incident response, abuse handling and backup/restore drills.
 - Add bounded pagination/quotas, distributed rate limits and job queues, load-test a stated traffic target and measure database plans. Current audit appends and job claims serialize transactions; this is a known throughput limit, not a horizontal-scale architecture.
@@ -278,3 +278,30 @@ Date precision: date-only deadlines remain `YYYY-MM-DD`, without a default hour.
 
 
 `npm run eval:benchmark` adds 150 templated synthetic deadline/conflict cases. It reports exact date recall, conflict classification and local rules-extraction median time. Repeated templates are not independent evidence of 150-message triage accuracy. Live-model triage, beta draft acceptance, full mail-to-card latency and independent red-team targets remain unmeasured.
+
+## Recent private-beta engineering stages
+
+- [Conservative inference allowance](docs/inference-allowance.md): per-call
+  reservation plus provider-reported usage. Unknown outcomes retain the full
+  allowance; no pricing, exact-tokenizer or cost guarantee. Existing attempt
+  ceilings and workspace consent remain.
+- [Autonomy step-up](docs/autonomy-step-up.md): loosening requires fresh
+  identity verification; restricting does not. Never remains most restrictive,
+  and deletion/payment cannot become auto. This does not implement passkeys.
+- [Atomic ingress/reconciliation](docs/ingress-reconciliation.md): snapshot,
+  local queue and audit commit together. Latest-ten/7-day read window remains;
+  no Pub/Sub, broader retrieval or continuous-host promise.
+- Saved-source pages now show optional pattern-based possible action lines with
+  source character offsets. They remain unconfirmed and may miss requests.
+  Quarantined sources are excluded. Exact saved text is not rewritten.
+- [Encrypted-content adapter](docs/encrypted-content-stage.md) is code and
+  synthetic migration/restore acceptance only, not connected to live startup.
+  Mail/cards/runs remain unencrypted by field in the live database. Audit has a
+  separate [retention/key-lifecycle design](docs/audit-encryption-stage.md), not
+  an implemented encryption or erasure feature. Nested audit secret fields are
+  redacted for new entries only, not retroactively scrubbed.
+
+Run `node eval/workflowLoad.mjs --parallel` for the isolated v2 synthetic path.
+Both graph versions have embedded PostgreSQL crash/reopen, fencing, cancellation
+and rollback tests. These do not certify production security, model accuracy,
+independent beta acceptance or external retention/compliance.
