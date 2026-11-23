@@ -43,3 +43,29 @@ This document is not an implemented encryption feature or a live migration.
 The live disclosure remains unchanged. Before that larger change, recursively
 redacting bounded audit details is useful defense in depth, but cannot remove
 identifiers needed for debugging or make existing history anonymous.
+
+## Isolated adapter implemented, live integration still absent
+
+`retainedAuditStore.js` now implements a staged AES-GCM envelope for audit type,
+details and timestamp, retaining public ID/owner/sequence/hash links. Per-owner
+audit data keys live in a separate retained collection and are wrapped by a
+separately supplied retention master key, not the workspace user key. Database
+operators can still see owners, counts, relationships and hashes. A hash of
+low-entropy details can support guesses; retaining legacy hashes is not
+anonymisation. Anyone with database plus retention key can decrypt.
+
+There is no server import, environment flag, migration endpoint or live key
+creation. Synthetic tests cover mixed old/new rows, identical canonical hashes,
+row relocation/tampering, malformed/unknown envelopes, missing/wrong keys,
+workspace-key deletion with retained verification, owner export excluding keys,
+atomic append/key creation, migration reversal and checkpoints, key rewrap,
+database restart and a closed synthetic backup restore. None is a production
+backup/restore or live-encryption claim.
+
+The migration helper rewrites at most 50 rows per transaction but verifies the
+whole chain before/after, so it is not production-scale work. Maintenance/write
+coordination, distinct production retention-key provisioning/access controls,
+retention duration, identity recreation semantics and hosted acceptance remain
+required before any integration. Retention keys intentionally survive workspace
+removal, which means retained audit is not erased. Do not rotate any live key or
+change current privacy claims as part of this stage.

@@ -1,4 +1,4 @@
-# Parallel workflow stage: design, not enabled
+# Parallel workflow stage: implemented, not enabled
 
 The current v1 graph is deliberately serial. Do not change its definition or
 interpret persisted completed/output arrays under a different graph. New
@@ -46,8 +46,8 @@ Required acceptance before integration:
 - Real PostgreSQL transaction tests, independent synthetic load, and a staged
   default-off deployment with no migration/replay of the real workspace.
 
-This document does not claim parallel execution exists. The current deployment
-remains v1 serial. It also does not solve external event ingress, distributed
+The versioned implementation described below exists but remains disabled.
+The current deployment runs v1 serial. It also does not solve external event ingress, distributed
 execution, independent security review or production latency acceptance.
 
 ## Versioned integration, staged default off
