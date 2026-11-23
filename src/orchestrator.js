@@ -1,3 +1,5 @@
+import{assessReplyQuality}from'./replyQuality.js';
+import{messageChecklist}from'./messageChecklist.js';
 // Orchestrator: runs the vertical-slice DAG for one event.
 //   extract (quarantined reader)
 //   -> calendar check (Chronos)
@@ -142,6 +144,7 @@ export async function runEvent({ store, audit, config, services, event, jobConte
         requestedAction: extraction.requestedAction,
         injectionSuspected: extraction.injectionSuspected
       },
+      replyQuality:assessReplyQuality({draft,extraction,sourceChecklist:messageChecklist(event)}),
       verification,
       policy: decision,
       conflicts,

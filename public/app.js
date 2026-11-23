@@ -212,10 +212,10 @@ function cardHtml(a) {
   if (a.sourceEvent?.demo) flags.push('<span class="flag info">sample data</span>');
   if (a.extractionSummary?.injectionSuspected) flags.push('<span class="flag bad">injection suspected - treated as data</span>');
   if (a.extractionSummary?.deadline) flags.push(`<span class="flag warn">deadline ${esc(fmtTime(a.extractionSummary.deadline))}</span>`);
-  flags.push(v.ok ? '<span class="flag ok">Checks passed</span>' : '<span class="flag warn">unverified</span>');
+  flags.push(v.ok ? '<span class="flag ok">Limited checks passed</span>' : '<span class="flag warn">unverified</span>');
   const statusFlag = a.status === 'pending' ? '' : `<span class="flag ${a.status === 'rejected' ? 'bad' : ['uncertain', 'executing'].includes(a.status) ? 'warn' : 'ok'}">${esc(a.status)}</span>`;
 
-  const checkNames = { recipient_in_thread: 'Recipient matches the thread', proposed_slots_free: 'Calendar availability', no_new_links: 'No unexpected links', deadline_consistent: 'Deadline check' };
+  const checkNames = { recipient_in_thread: 'Recipient matches the thread', proposed_slots_free: 'Calendar availability', no_new_links: 'No unexpected links', no_new_body_addresses:'No new email addresses in body', deadline_consistent: 'Deadline check' };
   const checks = (v.checks || []).map((c) => `<li class="${c.ok ? 'ok' : 'fail'}">${esc(checkNames[c.name] || c.name)}: ${esc(c.detail)}</li>`).join('');
   const slots = (a.freeSlots || []).map((s) => `<span class="flag ok">${esc(fmtTime(s.start))}</span>`).join('');
   const conflicts = (a.conflicts || []).map((c) => `<span class="flag warn">clashes: ${esc(fmtTime(c.start))}</span>`).join('');
@@ -232,6 +232,7 @@ function cardHtml(a) {
       <dt>Policy</dt><dd>${esc((a.policy?.reasons || []).join('; '))}</dd>
     </dl>
     <details class="checks-disclosure"><summary>${v.checks.filter(c => c.ok).length} of ${v.checks.length} checks passed. View details</summary><ul class="checks">${checks}</ul></details>
+    <details class="checks-disclosure"><summary>Reply completeness and tone hints${a.replyQuality?.needsReview?' · review needed':''}</summary><p class="hint">${esc(a.replyQuality?.note||'No reply-quality hints were recorded for this older card. Review the source yourself; missing hints do not mean the reply is complete or safe to use.')}</p>${a.replyQuality?.findings?.length?'<ul>'+a.replyQuality.findings.map(f=>`<li>${esc(f.text)}</li>`).join('')+'</ul>':a.replyQuality?'<p class="hint">No listed pattern triggered. This is not approval of completeness, tone, claims or commitments.</p>':''}</details>
     <div class="draft-box">
       <button class="ghost" data-edit="${a.id}" type="button">${a.status === 'pending' ? 'Review / edit draft' : 'View draft'}</button>
       <div id="draftbox-${a.id}" style="display:none; margin-top:10px;">

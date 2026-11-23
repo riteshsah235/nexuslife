@@ -79,7 +79,14 @@ scope source; implementation substitutions below are explicit.
   and possible milestones with message/page/character proof. Read-only decrypt on
   request, no new Gmail read, model input or vector index.
 
-## Current local tracing work, not yet published
+## Current local verification/tracing work, not yet published
+
+- Explicit ISO deadline citations and new body email addresses get real deterministic
+  checks; natural-language dates remain unverified rather than always passing.
+  Source-request word overlap, multiple possible asks, decision-needed state,
+  commitment/completed-action and rude-word patterns add transparent review hints
+  to new cards in both fixed-graph and legacy paths. No semantic quality score,
+  approval, promise of completeness or inference judge; older cards say unknown.
 
 - Content-free Calendar free/busy timing and outcome under trusted workflow
   run/stage attribution, latest200 measurements per owner, export/removal covered.

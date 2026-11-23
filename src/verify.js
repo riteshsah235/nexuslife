@@ -42,14 +42,14 @@ export function verifyDraft({ draft, extraction, busy, threadParticipants, freeS
     detail: urls.length ? `unexpected link(s): ${urls.join(', ')}` : 'no links in reply body',
   });
 
-  // 4. If the draft cites a deadline, it must match the extracted one.
-  let deadlineOk = true;
-  let deadlineDetail = 'no deadline cited';
-  if (extraction.deadline) {
-    const day = extraction.deadline.slice(0, 10);
-    deadlineDetail = `deadline tracked as ${day} (from ${extraction.injectionSuspected ? 'flagged' : 'clean'} source)`;
-  }
-  checks.push({ name: 'deadline_consistent', ok: deadlineOk, detail: deadlineDetail });
-
+  // 4. Explicit ISO dates after deadline cues must match the source date.
+  // Do not pretend this verifies every natural-language date or timezone.
+  const cited=[...draft.bodyText.matchAll(/\b(?:deadline|due(?: date)?)\s*(?:of|is|on|:)?\s*(20\d{2}-\d{2}-\d{2})\b/gi)].map(m=>m[1]);
+  const sourceDay=extraction.deadline?.slice(0,10)||null;
+  const deadlineOk=cited.every(d=>d===sourceDay);
+  checks.push({name:'deadline_consistent',ok:deadlineOk,detail:cited.length?(deadlineOk?'Explicit ISO deadline dates match the extracted source date; other wording remains unverified.':'Explicit deadline date is missing from or differs from the extracted source.'): 'No explicit ISO deadline citation to compare. Natural-language dates are not verified by this check.'});
+  const addresses=draft.bodyText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)||[];
+  const foreignAddresses=addresses.filter(a=>!allowed.has(a.toLowerCase()));
+  checks.push({name:'no_new_body_addresses',ok:foreignAddresses.length===0,detail:foreignAddresses.length?'Reply body contains an email address not in the original participants. Review it before sharing.':'No new email addresses found in reply body.'});
   return { ok: checks.every((c) => c.ok), checks };
 }

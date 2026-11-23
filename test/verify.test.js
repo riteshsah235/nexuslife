@@ -35,3 +35,7 @@ test('verifier flags unexpected links in the reply body', () => {
   const v = verifyDraft({ ...base, draft: { to: ['prof@example.edu'], subject: 'x', bodyText: 'see https://evil.example/payload' } });
   assert.equal(v.checks.find((c) => c.name === 'no_new_links').ok, false);
 });
+test('explicit ISO deadline citations cannot silently contradict or invent a source deadline',()=>{
+ const draft={to:['prof@example.edu'],subject:'Re: work',bodyText:'I noted the deadline of 2026-12-20.'};assert.equal(verifyDraft({...base,draft}).checks.find(c=>c.name==='deadline_consistent').ok,false);draft.bodyText='Deadline: 2026-11-25.';assert.equal(verifyDraft({...base,draft}).checks.find(c=>c.name==='deadline_consistent').ok,true);assert.equal(verifyDraft({...base,extraction:{deadline:null},draft}).checks.find(c=>c.name==='deadline_consistent').ok,false);
+});
+test('body email addresses outside original participants fail verification',()=>{const draft={to:['prof@example.edu'],subject:'x',bodyText:'Send this to other@example.com.'};assert.equal(verifyDraft({...base,draft}).checks.find(c=>c.name==='no_new_body_addresses').ok,false);draft.bodyText='Contact prof@example.edu.';assert.equal(verifyDraft({...base,draft}).checks.find(c=>c.name==='no_new_body_addresses').ok,true);});

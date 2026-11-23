@@ -1,4 +1,5 @@
 // Fixed read-only DAG adapter. No provider write service is accepted here.
+import{assessReplyQuality}from'./replyQuality.js';
 import {messageChecklist} from './messageChecklist.js';
 import { isDeepStrictEqual } from 'node:util';
 import { executeGraph } from './workflow.js';
@@ -79,7 +80,7 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
         const card=existing || await tx.insert('approvals',{
           id:randomId('appr-'),runId:run.id,userId:event.userId,status:'pending',actionType:'draft.create',draft:o.draft,
           extractionSummary:{summary:o.extract.extraction.summary,deadline:o.extract.extraction.deadline,requestedAction:o.extract.extraction.requestedAction,injectionSuspected:false},
-          verification:r.verification,policy:r.policy,...(version===2?{sourceChecklist:o.checklist}:{}),conflicts:o.calendar.conflicts,freeSlots:o.calendar.freeSlots,
+          replyQuality:assessReplyQuality({draft:o.draft,extraction:o.extract.extraction,sourceChecklist:version===2?o.checklist:messageChecklist(event)}),verification:r.verification,policy:r.policy,...(version===2?{sourceChecklist:o.checklist}:{}),conflicts:o.calendar.conflicts,freeSlots:o.calendar.freeSlots,
           sourceEvent:{id:event.id,from:event.from,subject:event.subject,date:event.date,snippet:(event.snippet||'').slice(0,300),demo:!!event.demo},createdAt:new Date(graphNow()).toISOString()
         });
         return {state:'approval_pending',approvalId:card.id};
