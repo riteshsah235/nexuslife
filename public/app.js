@@ -393,7 +393,7 @@ async function loadTasks() {
 async function loadActivity() {
   $('#run-list').innerHTML='<div class="empty" role="status">Loading activity...</div>';
   const [{ runs }, { events }, work] = await Promise.all([api('/api/runs'), api('/api/events'), api('/api/processing')]);
-  $('#job-list').innerHTML = `<div class="card"><h3>Background work</h3>${(work.quotaAlerts||[]).map(a=>`<p class="flag warn">${esc(a.text)}</p>`).join('')}<p class="hint">${esc(work.schedule)}</p><p class="hint">${esc(work.limit)}${work.budget?' Your workspace: '+esc(work.budget.attempts)+' / '+esc(work.budget.limit)+' attempts on '+esc(work.budget.day)+' UTC.':''}</p><button class="ghost" id="refresh-jobs">Refresh status</button>${work.jobs.length ? `<div class="table-wrap"><table><tr><th>Work</th><th>Status</th><th>Attempts</th><th>Detail</th></tr>${work.jobs.map(j => `<tr><td>${esc(j.kind)}</td><td>${esc(j.status)}</td><td>${esc(j.attempts)}</td><td>${esc(j.error || (j.finishedAt ? fmtTime(j.finishedAt) : fmtTime(j.availableAt)))} ${j.status === 'failed' ? `<button class="ghost" data-retry-job="${esc(j.id)}">Retry</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="hint">No queued work yet.</p>'}</div>`;
+  $('#job-list').innerHTML = `<div class="card"><h3>Background work</h3>${(work.quotaAlerts||[]).map(a=>`<p class="flag warn">${esc(a.text)}</p>`).join('')}<p class="hint">${esc(work.schedule)}</p><p class="hint">${esc(work.limit)}${work.budget?' Your workspace: '+esc(work.budget.attempts)+' / '+esc(work.budget.limit)+' attempts on '+esc(work.budget.day)+' UTC.':''}</p><button class="ghost" id="refresh-jobs">Refresh status</button>${work.jobs.length ? `<div class="table-wrap"><table><tr><th>Work</th><th>Status</th><th>Attempts</th><th>Detail</th></tr>${work.jobs.map(j => `<tr><td data-label="Work">${esc(j.kind)}</td><td data-label="Status">${esc(j.status)}</td><td data-label="Attempts">${esc(j.attempts)}</td><td data-label="Detail">${esc(j.error || (j.finishedAt ? fmtTime(j.finishedAt) : fmtTime(j.availableAt)))} ${j.status === 'failed' ? `<button class="ghost" data-retry-job="${esc(j.id)}">Retry</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="hint">No queued work yet.</p>'}</div>`;
   $('#refresh-jobs').addEventListener('click', () => loadTab());
   document.querySelectorAll('[data-retry-job]').forEach(b => b.addEventListener('click', async () => {
     b.disabled = true;
@@ -430,9 +430,9 @@ async function loadActivity() {
     <td data-label="Started">${esc(fmtTime(r.createdAt))}</td>
   </tr>`;}).join('')}</table>` : '<div class="empty">No activity yet. Processed messages will appear here.</div>';
   $('#event-list').innerHTML = events.length ? `<table><tr><th>From</th><th>Subject</th><th>Source</th><th>Received</th></tr>${events.map((e) => `<tr>
-    <td>${esc(e.from)}</td><td>${esc(e.subject)}</td>
-    <td>${e.demo ? '<span class="flag info">sample</span>' : 'gmail'}</td>
-    <td>${esc(fmtTime(e.receivedAt))}</td>
+    <td data-label="From">${esc(e.from)}</td><td data-label="Subject">${esc(e.subject)}</td>
+    <td data-label="Source">${e.demo ? '<span class="flag info">sample</span>' : 'gmail'}</td>
+    <td data-label="Received">${esc(fmtTime(e.receivedAt))}</td>
   </tr>`).join('')}</table>` : '<div class="empty">No mail ingested yet.</div>';
 }
 

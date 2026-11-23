@@ -20,4 +20,4 @@
 
 #install-note{display:block;flex-basis:100%;margin:0;font-size:11px;max-width:75ch}#network-note{margin:12px 20px;padding:12px;border:1px solid var(--line);border-radius:10px}
 
-@media(max-width:760px){#run-list table,#run-list tbody,#run-list tr,#run-list td{display:block;width:100%}#run-list th{display:none}#run-list td{padding:12px 16px;overflow-wrap:break-word;border-bottom:0}#run-list td:before{content:attr(data-label);display:block;font-size:10px;color:var(--muted);margin-bottom:6px}#run-list tr{border-bottom:1px solid var(--line);padding:8px 0}#run-list tr:last-child{border-bottom:0}#run-list .hint{margin:10px 0;font-size:11px}}
+@media(max-width:760px){#panel-activity table,#panel-activity tbody,#panel-activity tr,#panel-activity td{display:block;width:100%}#panel-activity th{display:none}#panel-activity td{padding:12px 16px;overflow-wrap:break-word;border-bottom:0}#panel-activity td:before{content:attr(data-label);display:block;font-size:10px;color:var(--muted);margin-bottom:6px}#panel-activity tr{border-bottom:1px solid var(--line);padding:8px 0}#panel-activity tr:last-child{border-bottom:0}#run-list .hint{margin:10px 0;font-size:11px}}
