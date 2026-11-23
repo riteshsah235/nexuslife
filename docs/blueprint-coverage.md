@@ -49,6 +49,10 @@ scope source; implementation substitutions below are explicit.
   with copied opening summaries, excerpts, page/character locations and possible
   milestones. No new provider reads, model calls, saved documents or commitments.
   This closes the disconnected-input gap, not semantic retrieval or full planning.
+- Graph-run/stage attribution for AI reservations, provider-reported tokens and
+  measured provider request duration, exposed in Activity with daily quota alerts.
+  Unknown usage keeps its full reservation. Older records are not backfilled;
+  costs, Calendar timing, cache invalidation and batching remain incomplete.
 
 ## Staged engineering, not enabled for real owners
 
@@ -68,9 +72,9 @@ These are remaining original outcomes, not permission blockers:
 
 - Broader note/PDF/mail milestone synthesis beyond bounded excerpts and manual
   input; encrypted semantic/vector retrieval and context/decision structure.
-- Workflow tracing with stage/network latency and per-workflow token attribution,
-  quota alerts, cache invalidation and low-priority batching. Current allowance
-  counters and synthetic timing are partial implementations, not cost tracing.
+- Broader network tracing (including Calendar), cache invalidation and low-priority
+  batching. Current graph stage timing plus attributed AI usage are partial
+  implementations, not financial cost tracing or production latency proof.
 - Explicit adaptive/bounded planning beyond fixed v1/v2 graphs and stronger
   completeness/tone evaluation. No tool-capable model is introduced implicitly.
 - More complete finance/renewal parsing, linked due alerts and encrypted Ledger;

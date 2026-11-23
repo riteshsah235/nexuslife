@@ -1,5 +1,6 @@
 // Bounded workflow checkpoints. Graph definitions and handlers are trusted code,
 // never message/model output. Outputs stay private alongside existing run data.
+import {withInferenceContext} from './inferenceContext.js';
 import { createHash, randomUUID } from 'node:crypto';
 import {runParallelStage} from './parallelStage.js';
 import { AuditLog } from './audit.js';
@@ -80,7 +81,7 @@ export async function executeGraph({ store, event, handlers, now = () => Date.no
         validate:handlers[node.id]?.validate,
         run:async inputs=>{
           await store.mutate(async tx=>{const r=await owned(tx);await tx.update('runs',r.id,{workflow:{...r.workflow,leaseUntil:now()+leaseMs}});});
-          const result=await handlers[node.id].run(inputs);return result;
+          const result=await withInferenceContext({userId:event.userId,eventId:event.id,runId:run.id,stage:node.id},()=>handlers[node.id].run(inputs));return result;
         }
       }]));
       const started=new Map();
@@ -103,7 +104,7 @@ export async function executeGraph({ store, event, handlers, now = () => Date.no
       const handler = handlers[node.id];
       if (!handler?.run || !handler.validate) throw new Error('Workflow handler missing');
       const startedAtMs=now();
-      const result = await handler.run(structuredClone(r.workflow.outputs));
+      const result = await withInferenceContext({userId:event.userId,eventId:event.id,runId:run.id,stage:node.id},()=>handler.run(structuredClone(r.workflow.outputs)));
       if (!handler.validate(result) || Buffer.byteLength(JSON.stringify(result)) > 48000) throw new Error('Invalid workflow output');
       const updated=await commitNode(node,result,startedAtMs);
       if (terminal(updated)) return updated;

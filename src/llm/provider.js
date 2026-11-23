@@ -43,6 +43,8 @@ async function call(config, instruction, text) {
   if(Buffer.byteLength(JSON.stringify(messages),'utf8')>12000)throw Error('Inference input exceeds bounded allowance');
   const reservation=config.reserveInferenceCall?await config.reserveInferenceCall():undefined;
   if(config.reserveInferenceCall&&!reservation)throw Error('Inference token allowance reached');
+  const networkStart=performance.now();let networkOutcome='failed',networkDuration;
+  try{
   const response = await fetch(ENDPOINT, {
     method: 'POST', redirect: 'error',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${config.groqApiKey}` },
@@ -52,13 +54,14 @@ async function call(config, instruction, text) {
     signal: AbortSignal.timeout(45000)
   });
   if (!response.ok) throw new Error('Inference temporarily unavailable');
-  const raw = await response.text();
+  const raw = await response.text();networkDuration=Math.max(0,performance.now()-networkStart);
   if (raw.length > 100000) throw new Error('Inference response too large');
-  const data = JSON.parse(raw);
+  const data = JSON.parse(raw);networkOutcome='response';
   if(reservation)await reservation.settle(data.usage);
   const choice = data.choices?.[0];
   if (choice?.finish_reason !== 'stop' || typeof choice.message?.content !== 'string' || choice.message.content.length > 16000) throw new Error('Incomplete inference response');
   return choice.message.content;
+  }finally{if(reservation?.recordNetwork)await reservation.recordNetwork({durationMs:networkDuration??Math.max(0,performance.now()-networkStart),outcome:networkOutcome});}
 }
 export async function llmExtract(config, untrustedText) {
   return call(config, EXTRACT, JSON.stringify({ emailText: redactForInference(untrustedText) }));

@@ -393,7 +393,7 @@ async function loadTasks() {
 async function loadActivity() {
   $('#run-list').innerHTML='<div class="empty" role="status">Loading activity...</div>';
   const [{ runs }, { events }, work] = await Promise.all([api('/api/runs'), api('/api/events'), api('/api/processing')]);
-  $('#job-list').innerHTML = `<div class="card"><h3>Background work</h3><p class="hint">${esc(work.schedule)}</p><p class="hint">${esc(work.limit)}${work.budget?' Your workspace: '+esc(work.budget.attempts)+' / '+esc(work.budget.limit)+' attempts on '+esc(work.budget.day)+' UTC.':''}</p><button class="ghost" id="refresh-jobs">Refresh status</button>${work.jobs.length ? `<div class="table-wrap"><table><tr><th>Work</th><th>Status</th><th>Attempts</th><th>Detail</th></tr>${work.jobs.map(j => `<tr><td>${esc(j.kind)}</td><td>${esc(j.status)}</td><td>${esc(j.attempts)}</td><td>${esc(j.error || (j.finishedAt ? fmtTime(j.finishedAt) : fmtTime(j.availableAt)))} ${j.status === 'failed' ? `<button class="ghost" data-retry-job="${esc(j.id)}">Retry</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="hint">No queued work yet.</p>'}</div>`;
+  $('#job-list').innerHTML = `<div class="card"><h3>Background work</h3>${(work.quotaAlerts||[]).map(a=>`<p class="flag warn">${esc(a.text)}</p>`).join('')}<p class="hint">${esc(work.schedule)}</p><p class="hint">${esc(work.limit)}${work.budget?' Your workspace: '+esc(work.budget.attempts)+' / '+esc(work.budget.limit)+' attempts on '+esc(work.budget.day)+' UTC.':''}</p><button class="ghost" id="refresh-jobs">Refresh status</button>${work.jobs.length ? `<div class="table-wrap"><table><tr><th>Work</th><th>Status</th><th>Attempts</th><th>Detail</th></tr>${work.jobs.map(j => `<tr><td>${esc(j.kind)}</td><td>${esc(j.status)}</td><td>${esc(j.attempts)}</td><td>${esc(j.error || (j.finishedAt ? fmtTime(j.finishedAt) : fmtTime(j.availableAt)))} ${j.status === 'failed' ? `<button class="ghost" data-retry-job="${esc(j.id)}">Retry</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="hint">No queued work yet.</p>'}</div>`;
   $('#refresh-jobs').addEventListener('click', () => loadTab());
   document.querySelectorAll('[data-retry-job]').forEach(b => b.addEventListener('click', async () => {
     b.disabled = true;
@@ -424,10 +424,10 @@ async function loadActivity() {
     const label = ev ? (ev.subject || ev.from || 'A message') : 'A message';
     const [stateText, stateTone] = STATE_LABEL[r.state] || [r.state, 'info'];
     return `<tr>
-    <td>${esc(label)}</td>
-    <td><span class="flag ${stateTone}">${esc(stateText)}</span></td>
-    <td>${(r.steps || []).map((s) => `<span class="step ${stepTone(s)}">${esc(stepLabel(s))}</span>`).join('')}</td>
-    <td>${esc(fmtTime(r.createdAt))}</td>
+    <td data-label="Message">${esc(label)}</td>
+    <td data-label="Status"><span class="flag ${stateTone}">${esc(stateText)}</span></td>
+    <td data-label="What happened">${(r.steps || []).map((s) => `<span class="step ${stepTone(s)}">${esc(stepLabel(s))}${Number.isFinite(s.durationMs)?` · ${esc(s.durationMs)} ms`:''}</span>`).join('')}<details><summary>Workflow measurements</summary><p class="hint">${Number.isFinite(r.elapsedMs)?'Elapsed including waits/retries: '+esc(r.elapsedMs)+' ms.':'Elapsed time not recorded for this run.'}</p><p class="hint">${r.inference?.calls?`${esc(r.inference.calls)} attributed AI call(s), ${esc(r.inference.reportedTokens)} provider-reported tokens, ${esc(r.inference.unknownCalls)} unknown-usage call(s). ${esc(r.inference.networkMs)} ms measured across ${esc(r.inference.networkMeasuredCalls)} call(s).`: 'No attributed AI call records. Older calls may predate tracing; this does not prove zero usage.'} Not a cost or latency guarantee.</p>${r.inference?.stages?.length?`<ul>${r.inference.stages.map(s=>`<li>${esc(s.stage)}: ${s.usageKnown?esc(s.reportedTokens)+' tokens':'usage unknown'}, ${s.networkMs===null?'network time unknown':esc(s.networkMs)+' ms'}</li>`).join('')}</ul>`:''}</details></td>
+    <td data-label="Started">${esc(fmtTime(r.createdAt))}</td>
   </tr>`;}).join('')}</table>` : '<div class="empty">No activity yet. Processed messages will appear here.</div>';
   $('#event-list').innerHTML = events.length ? `<table><tr><th>From</th><th>Subject</th><th>Source</th><th>Received</th></tr>${events.map((e) => `<tr>
     <td>${esc(e.from)}</td><td>${esc(e.subject)}</td>

@@ -95,3 +95,8 @@ test('temporary notes and PDF synthesis is owner-scoped, read-only, validated an
 test('a suspicious uploaded PDF is held back as a whole without emitting source text',async()=>{
  const pdf=fs.readFileSync(new URL('./fixtures/quarantine.pdf',import.meta.url)).toString('base64');const r=await request('/api/knowledge/synthesize','alice','POST',{query:'instructions',pdfBase64:pdf});assert.equal(r.status,200);const d=await r.json();assert.equal(d.manualHeldBack,1);assert.equal(d.sources.length,0);assert.equal(d.checklist.length,0);
 });
+
+test('run measurement reads join only owner-attributed calls and never expose raw budget records',async()=>{
+ await store.insert('runs',{id:'measure-alice',userId:'alice',eventId:'search-a',createdAt:new Date().toISOString(),steps:[],state:'done'});await store.insert('budgets',{id:'measure-call-a',userId:'alice',runId:'measure-alice',stage:'extract',reportedTokens:12,usageKnown:true,networkMs:9});await store.insert('budgets',{id:'measure-call-b',userId:'bob',runId:'measure-alice',stage:'draft',reportedTokens:999,usageKnown:true,networkMs:100});
+ const r=await(await request('/api/runs','alice')).json();const run=r.runs.find(x=>x.id==='measure-alice');assert.equal(run.inference.calls,1);assert.equal(run.inference.reportedTokens,12);assert.ok(!JSON.stringify(r).includes('measure-call'));const work=await(await request('/api/processing','alice')).json();assert.ok(Array.isArray(work.quotaAlerts));
+});

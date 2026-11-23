@@ -187,3 +187,7 @@ test('failed legacy queue run stays legacy after enabling new graph',async()=>{
   const r=f.store.all('runs')[0];assert.equal(r.state,'approval_pending');assert.equal(r.workflow,undefined);
  }finally{f.clean();}
 });
+
+test('real graph dispatch binds inference reservations to trusted run and stage',async()=>{
+ const{createInferenceMeter,workflowInferenceStatus}=await import('../src/inferenceMeter.js');const f=fixture();try{const reserve=createInferenceMeter(f.store,'alice');f.handlers.extract.run=async()=>{const call=await reserve();await call.settle({prompt_tokens:8,completion_tokens:2,total_tokens:10});return {ok:true};};const r=await executeGraph(f);const status=await workflowInferenceStatus(f.store,'alice',[r.id]);assert.equal(status[r.id].reportedTokens,10);assert.equal(status[r.id].stages[0].stage,'extract');assert.equal(status[r.id].calls,1);}finally{f.clean();}
+});
