@@ -269,3 +269,13 @@ work. No model-selected tool, arbitrary DAG, external effect or replan loop.
 PostgreSQL reopen acceptance is synthetic, not a production crash drill. This
 extends branch hints into actual persisted adaptive dependency execution, not
 an open-ended LLM planner. Default-off until hosted acceptance and activation.
+
+Locally implemented, pending publication: optional low-priority noon queue batching.
+Only newly queued saved mail with bulk-reading wording, no attachments, no explicit
+ask/deadline/calendar or risk pattern is deferred. Default off per workspace;
+source already saved remains visible. No provider/API or model request batching,
+new service or punctual delivery promise. Uses configured fixed offset; sleeping
+hosting catches up late. Rules can miss urgency. Disable releases only untouched
+unclaimed batch jobs atomically with preference save; retry backoff is preserved.
+No real workspace switch was changed. This is local job grouping, not completed
+continuous event mesh, a guaranteed midday cycle or measured token savings.

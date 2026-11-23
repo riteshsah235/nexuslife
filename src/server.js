@@ -204,14 +204,14 @@ const services = {
 async function syncGmail(userId,jobContext) {
   const token = await liveAccessToken(userId);
   if (!token) throw new Error('Connect Gmail before syncing your inbox');
-  const recovery=await reconcileIngress({store,userId,jobContext});
+  const recovery=await reconcileIngress({store,userId,jobContext,batchOffset:config.tzOffsetMinutes});
   const ids = await gmail.listMessageIds(token, { maxResults: 10 });
   let synced = 0;const attachmentBudget={remaining:2};let pdfReviews=0;
   for (const id of ids) {
     const existing = (await store.findBy('events', { userId, externalId: id }))[0];
     if(existing)continue;
     const msg=await gmail.getMessage(token,id);
-    const result=await persistIngress({store,userId,message:msg,jobContext});
+    const result=await persistIngress({store,userId,message:msg,jobContext,batchOffset:config.tzOffsetMinutes});
     if(result.created){
       synced++;
       if((await processing.settings(userId)).attachmentsEnabled){
@@ -477,7 +477,7 @@ route('GET', '/api/processing', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
   const prefs = await processing.settings(session.userId);
   const jobs = (await store.findBy('jobs', { userId: session.userId })).slice(-50).reverse()
-    .map(({ id, kind, status, attempts, createdAt, startedAt, finishedAt, availableAt, error, result }) => ({ id, kind, status, attempts, createdAt, startedAt, finishedAt, availableAt, error, result }));
+    .map(({ id, kind, status, attempts, createdAt, startedAt, finishedAt, availableAt, error, result,batch }) => ({ id, kind, status, attempts, createdAt, startedAt, finishedAt, availableAt, error, result,batch }));
   const day=new Date().toISOString().slice(0,10),budget=await inferenceBudgetStatus(store,session.userId,day),tokenAllowance=await tokenAllowanceStatus(store,session.userId,day);
   json(res, 200, { settings: prefs, jobs,budget,tokenAllowance,quotaAlerts:quotaAlerts(budget,tokenAllowance), inferenceAvailable: inferenceReady(config),
     inferenceProvider: 'Groq', model: config.groqModel,
@@ -491,11 +491,12 @@ route('PUT', '/api/processing', async (req, res) => {
   if (body.aiEnabled && !inferenceReady(config)) return json(res, 409, { error: 'Private AI is not configured. No data was sent.' });
   if (body.autoSync && !(await store.findBy('connections', { userId: session.userId, status: 'active' })).length) return json(res, 409, { error: 'Connect Gmail read-only before enabling hourly checks' });
   const old = await processing.settings(session.userId);
+  if(body.lowPriorityBatchEnabled!==undefined&&typeof body.lowPriorityBatchEnabled!=='boolean')return json(res,400,{error:'Batch switch must be true or false'});
   if(body.attachmentsEnabled!==undefined&&typeof body.attachmentsEnabled!=='boolean')return json(res,400,{error:'PDF switch must be true or false'});
   if(body.attachmentsEnabled&&!old.attachmentsEnabled&&body.attachmentConsent!=='pdf-local-v1')return json(res,400,{error:'Confirm the PDF processing notice before enabling'});
   if(body.attachmentsEnabled&&!((await store.findBy('connections',{userId:session.userId,provider:'google',status:'active'}))[0]?.scopes||[]).includes('https://www.googleapis.com/auth/gmail.readonly'))return json(res,409,{error:'Connect read-only Gmail first'});
   if (body.aiEnabled && !old.aiEnabled && body.consent !== 'groq-zdr-v1') return json(res, 400, { error: 'Confirm the Groq privacy notice before enabling AI' });
-  const settings = await processing.save(session.userId, { autoSync: body.autoSync, aiEnabled: body.aiEnabled,attachmentsEnabled:body.attachmentsEnabled??old.attachmentsEnabled??false,
+  const settings = await processing.save(session.userId, { autoSync: body.autoSync, aiEnabled: body.aiEnabled,lowPriorityBatchEnabled:body.lowPriorityBatchEnabled??old.lowPriorityBatchEnabled??false,attachmentsEnabled:body.attachmentsEnabled??old.attachmentsEnabled??false,
     ...(body.attachmentsEnabled&&!old.attachmentsEnabled?{attachmentConsentVersion:'pdf-local-v1',attachmentConsentAt:new Date().toISOString()}:{}),
     ...(body.aiEnabled && !old.aiEnabled ? { consentVersion: 'groq-zdr-v1', consentAt: new Date().toISOString() } : {}) });
   processing.kick();

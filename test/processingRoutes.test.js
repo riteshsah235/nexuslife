@@ -147,3 +147,11 @@ test('structured context CRUD is owner-bound, encrypted, explicit and exportable
  assert.equal((await request('/api/context-records/'+id,'alice','DELETE')).status,200);assert.equal(await store.get('contextRecords',id),null);
 });
 test('encrypted active decision enters retrieval as context, superseded state invalidates next request',async()=>{const body={kind:'decision',status:'active',title:'Synthetic layout context',text:'Use readable synthetic headings.',sourceIds:[]};const created=await request('/api/context-records','alice','POST',body);assert.equal(created.status,200);const{id}=await created.json();for(const mode of [undefined,'related']){const d=await(await request('/api/knowledge/search','alice','POST',{query:'synthetic headings',mode})).json();assert.ok(d.results.some(r=>r.id===id&&r.kind==='decision'));const foreign=await(await request('/api/knowledge/search','bob','POST',{query:'synthetic headings',mode})).json();assert.ok(!foreign.results.some(r=>r.id===id));}assert.equal((await request('/api/context-records/'+id,'alice','PUT',{...body,status:'superseded'})).status,200);const d=await(await request('/api/knowledge/search','alice','POST',{query:'synthetic headings'})).json();assert.ok(!d.results.some(r=>r.id===id));await request('/api/context-records/'+id,'alice','DELETE');});
+
+test('low-priority batching stays owner opt-in and rejects invalid settings',async()=>{
+ assert.equal((await request('/api/processing','bob','PUT',{autoSync:false,aiEnabled:false,lowPriorityBatchEnabled:'yes'})).status,400);
+ assert.equal((await request('/api/processing','bob','PUT',{autoSync:false,aiEnabled:false,lowPriorityBatchEnabled:true})).status,200);
+ assert.equal((await(await request('/api/processing','bob')).json()).settings.lowPriorityBatchEnabled,true);
+ assert.notEqual((await(await request('/api/processing','alice')).json()).settings.lowPriorityBatchEnabled,true);
+ assert.equal((await request('/api/processing','bob','PUT',{autoSync:false,aiEnabled:false,lowPriorityBatchEnabled:false})).status,200);
+});

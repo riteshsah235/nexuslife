@@ -1,3 +1,4 @@
+import{AuditLog}from'./audit.js';
 // Read-only processing, per-workspace switches, and bounded catch-up scheduling.
 import {createInferenceMeter} from './inferenceMeter.js';
 import { reserveInferenceAttempt } from './inferenceBudget.js';
@@ -7,7 +8,7 @@ import { cancelWorkflows } from './workflow.js';
 import { inferenceReady } from './llm/provider.js';
 
 export function createProcessing({ store, audit, config, services, syncGmail, now = () => Date.now(), runScope = work => work(), beforeTick = async()=>true }) {
-  const settings = async userId => (await store.findBy('processing', { userId }))[0] || { userId, autoSync: false, aiEnabled: false,attachmentsEnabled:false };
+  const settings = async userId => (await store.findBy('processing', { userId }))[0] || { userId, autoSync: false, aiEnabled: false,attachmentsEnabled:false,lowPriorityBatchEnabled:false };
   const queue = new WorkQueue({ store, now, canRun:async(job,tx)=>{
     if(job.kind!=='event')return true;
     const run=(await tx.findBy('runs',{userId:job.userId,eventId:job.payload?.eventId}))[0];
@@ -72,12 +73,19 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
   return { queue, settings, tick,
     async cancel(userId) { await queue.cancel(userId); await cancelWorkflows(store,userId); },
     async save(userId, patch) {
-      const old = await settings(userId);
+      if(patch.lowPriorityBatchEnabled!==undefined&&typeof patch.lowPriorityBatchEnabled!=='boolean')throw Error('Invalid batch switch');
       if (patch.aiEnabled && !inferenceReady(config)) throw new Error('Private inference is not configured');
-      const value = { ...old, ...patch, id: 'processing-' + userId, userId, updatedAt: new Date(now()).toISOString() };
-      await store.upsertBy('processing', { userId }, value);
-      await audit.append(userId, 'processing.settings.updated', { autoSync: value.autoSync, aiEnabled: value.aiEnabled,attachmentsEnabled:!!value.attachmentsEnabled });
-      return value;
+      return store.mutate(async tx=>{
+        const old=(await tx.findBy('processing',{userId}))[0]||{userId,autoSync:false,aiEnabled:false,attachmentsEnabled:false,lowPriorityBatchEnabled:false};
+        if(patch.lowPriorityBatchEnabled===false&&old.lowPriorityBatchEnabled){
+          // Preference and release share one transaction. Retry backoff is kept.
+          for(const job of await tx.findBy('jobs',{userId}))if(job.status==='queued'&&job.attempts===0&&job.batch?.kind==='low-priority-noon')await tx.update('jobs',job.id,{availableAt:new Date(now()).toISOString(),batch:null});
+        }
+        const value={...old,...patch,id:'processing-'+userId,userId,updatedAt:new Date(now()).toISOString()};
+        await tx.upsertBy('processing',{userId},value);
+        await new AuditLog(tx)._append(userId,'processing.settings.updated',{autoSync:value.autoSync,aiEnabled:value.aiEnabled,attachmentsEnabled:!!value.attachmentsEnabled,lowPriorityBatchEnabled:!!value.lowPriorityBatchEnabled});
+        return value;
+      });
     },
     kick() { setImmediate(() => tick()); },
     start() { if (!timer) { timer = setInterval(tick, 60000); timer.unref(); this.kick(); } },

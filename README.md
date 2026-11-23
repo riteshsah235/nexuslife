@@ -331,3 +331,11 @@ Optional v3 bounded adaptive read-only dependency execution is implemented behin
 `ENABLE_ADAPTIVE_WORKFLOW=false`. New runs persist a trusted node/dependency set
 after validated extraction; no model-selected tools or open-ended replanning.
 Existing v1/v2 histories stay pinned. Still default-off pending hosted acceptance.
+
+Optional low-priority batching (local implementation pending publication): an
+owner may opt in under Settings to defer newly queued likely bulk-reading saved
+mail until the next noon at the configured fixed timezone offset. Explicit asks,
+security/payment patterns, dates and attachments stay immediate. Classification
+is fallible; saved sources remain visible and turning off releases untouched
+batch jobs. Free hosting may process late. This does not combine provider requests,
+add a service or promise reduced cost. Default off, no real preference changed.
