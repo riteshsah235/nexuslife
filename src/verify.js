@@ -3,7 +3,7 @@
 
 import { overlaps } from './chronos.js';
 
-export function verifyDraft({ draft, extraction, busy, threadParticipants, freeSlots, busyLabel = 'calendar busy data', calendarAvailable = true, calendarComplete = true, calendarNote = '' }) {
+export function verifyDraft({ draft, extraction, busy, threadParticipants, freeSlots, busyLabel = 'calendar busy data', calendarAvailable = true, calendarComplete = true, calendarNote = '',calendarRequired=true }) {
   const checks = [];
 
   // 1. Recipient must be an original thread participant.
@@ -29,8 +29,8 @@ export function verifyDraft({ draft, extraction, busy, threadParticipants, freeS
   }
   checks.push({
     name: 'proposed_slots_free',
-    ok: calendarAvailable && slotsFree && calendarComplete,
-    detail: !calendarAvailable ? 'Calendar not connected, or the imported calendar file is missing or out of date. Availability has not been checked; do not rely on this text for scheduling.' : !calendarComplete ? `Calendar data is incomplete (${calendarNote || 'some events could not be read'}). Check your calendar before offering times.` : slotsFree ? `${(freeSlots || []).length} slot(s) re-checked against ${busyLabel}${calendarNote ? ' (' + calendarNote + ')' : ''}` : `stale slots: ${slotDetails.join('; ')}`,
+    ok: !calendarRequired || (calendarAvailable && slotsFree && calendarComplete),skipped:!calendarRequired,status:!calendarRequired?'not-applicable':calendarAvailable&&slotsFree&&calendarComplete?'passed':'failed',
+    detail: !calendarRequired?'No scheduling evidence classified and no time suggestions generated. Calendar was not read. Verify the source yourself.':!calendarAvailable ? 'Calendar not connected, or the imported calendar file is missing or out of date. Availability has not been checked; do not rely on this text for scheduling.' : !calendarComplete ? `Calendar data is incomplete (${calendarNote || 'some events could not be read'}). Check your calendar before offering times.` : slotsFree ? `${(freeSlots || []).length} slot(s) re-checked against ${busyLabel}${calendarNote ? ' (' + calendarNote + ')' : ''}` : `stale slots: ${slotDetails.join('; ')}`,
   });
 
   // 3. The draft must not contain links or addresses that are not already in

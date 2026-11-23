@@ -1,4 +1,5 @@
 // Fixed read-only DAG adapter. No provider write service is accepted here.
+import{buildReadPlan}from'./readPlan.js';
 import{assessReplyQuality}from'./replyQuality.js';
 import {messageChecklist} from './messageChecklist.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -27,9 +28,11 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
     return p;
   };
   const verify = async o => {
-    const current = services.calendarStatus ? await services.calendarStatus(event) : o.calendar;
+    const plan=buildReadPlan(o.extract.extraction);
+    const calendarRequired=plan.calendarRead||!o.calendar.plan||o.calendar.freeSlots.length>0;
+    const current = !calendarRequired?{available:false,complete:false,note:'Calendar not required by this bounded route.'}:services.calendarStatus ? await services.calendarStatus(event) : o.calendar;
     const result = verifyDraft({draft:o.draft,extraction:o.extract.extraction,busy:await busy(current.available),threadParticipants:participants,
-    freeSlots:o.calendar.freeSlots,calendarAvailable:!!current.available,calendarComplete:current.complete!==false,calendarNote:current.note,busyLabel:current.label || o.calendar.label});
+    freeSlots:o.calendar.freeSlots,calendarAvailable:!!current.available,calendarComplete:current.complete!==false,calendarNote:current.note,busyLabel:current.label || o.calendar.label,calendarRequired});
     if (o.calendar.freeSlots.some(s=>Date.parse(s.start)<=graphNow())) { result.ok=false;result.checks.push({name:'slots_not_expired',ok:false,detail:'Saved suggested times have passed. Choose new times before replying.'}); }
     return result;
   };
@@ -44,16 +47,17 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
     checklist:{run:async()=>messageChecklist(event),validate:r=>object(r)&&typeof r.quarantined==='boolean'&&Array.isArray(r.items)&&r.items.length<=12&&r.items.every(i=>object(i)&&text(i.text,1000)&&Number.isInteger(i.sourceStart)&&Number.isInteger(i.sourceEnd)&&i.sourceEnd>=i.sourceStart&&i.unconfirmed===true)},
     calendar:{
       run:async o=>{
-        const cal = services.calendarStatus ? await services.calendarStatus(event) : {available:isDemo || config.enableCalendar!==false,label:isDemo?'sample busy data':'your live calendar',complete:true};
+        const plan=buildReadPlan(o.extract.extraction);
+        const cal = !plan.calendarRead?{available:false,complete:false,note:plan.reason}:services.calendarStatus ? await services.calendarStatus(event) : {available:isDemo || config.enableCalendar!==false,label:isDemo?'sample busy data':'your live calendar',complete:true};
         const ranges = await busy(cal.available);
         const start = graphNow();
         const wants = o.extract.extraction.requestedAction==='schedule' || o.extract.extraction.proposedTimes.length>0;
-        return {available:!!cal.available,complete:cal.complete!==false,label:cal.label || 'calendar',note:cal.note || '',
+        return {plan,available:!!cal.available,complete:cal.complete!==false,label:cal.label || 'calendar',note:cal.note || '',
           conflicts:detectConflicts(o.extract.extraction.proposedTimes,ranges),
           freeSlots:wants && cal.available ? findFreeSlots({busy:ranges,durationMin:30,windowStart:new Date(start).toISOString(),windowEnd:new Date(start+7*86400000).toISOString(),tzOffsetMin:config.tzOffsetMinutes,count:3}):[]};
       },
       validate:r=>object(r) && typeof r.available==='boolean' && typeof r.complete==='boolean' && Array.isArray(r.conflicts) && r.conflicts.length<=100 && r.conflicts.every(timeRange) && Array.isArray(r.freeSlots) && r.freeSlots.length<=3 && r.freeSlots.every(timeRange) && text(r.label,300) && text(r.note,1000),
-      metadata:r=>({ok:r.available,complete:r.complete})
+      metadata:r=>({ok:r.available,complete:r.complete,skipped:r.plan?.calendarRead===false,plan:r.plan})
     },
     draft:{
       run:async o=>{

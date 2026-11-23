@@ -170,3 +170,11 @@ Local connector hardening: Gmail/Calendar disallow redirects, bounded streamed
 provider response reads fail closed before whole-response allocation, provider
 errors omit response payload, and PDF workers inherit no process environment.
 These are resource/module defenses, not isolated IAM or complete egress security.
+
+Bounded read-route selection now adapts new read-only runs to validated extraction:
+source-only and reply-only routes skip Calendar entirely; scheduling retains fresh
+primary free/busy at compute, verification and review. Each processing attempt is
+limited to one draft stage and at most three Calendar stages, within the existing
+three-attempt replay fence. No replan loop, model-chosen tool, new scope or effect.
+Activity records the branch/reason and availability skipped is not a passed check.
+This is finite branch planning, not general adaptive task/dependency execution.
