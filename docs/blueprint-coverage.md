@@ -201,3 +201,12 @@ Active encrypted owner context/decisions now join exact/related retrieval and
 source briefs after decryption. Superseded records are excluded on the next
 request. Their words remain context only, never action lines or dated milestones,
 permissions or model instructions. No automatic inference or permanent index.
+
+PDF parsing now runs in a separate bounded Node process rather than a worker in
+the application process. Empty environment, fixed parser/dependency read allowlist,
+no filesystem write/child-process/worker permission, 64MB heap, five-second timeout,
+200KB output cap and parent schema validation. Synthetic probes confirm unrelated
+file reads/writes/child spawning are denied and application environment is absent.
+PDF fetch remains disabled in parser code. Node permissions do not provide a
+complete OS or network egress sandbox; dependency files remain readable. This
+narrows PDF credential/data access, not the whole per-agent IAM/egress blueprint.
