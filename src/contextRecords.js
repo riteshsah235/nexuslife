@@ -11,6 +11,7 @@ export async function validateContextSources(store,userId,sourceIds){for(const i
 export async function readContextRecords({store,userId,box,dek}){
  const records=[];let unavailable=0;
  for(const row of(await store.findBy('contextRecords',{userId})).slice(-100)){
+  if(row.userId!==userId){unavailable++;continue;}
   try{const r=validateContextRecord(JSON.parse(box.decrypt(dek,row.encRecord)));const sources=[];for(const id of r.sourceIds){const e=await store.get('events',id);sources.push({id,available:!!e&&e.userId===userId});}records.push({...r,id:row.id,createdAt:row.createdAt,updatedAt:row.updatedAt,sources});}catch{unavailable++;}
  }
  return{records:records.reverse(),unavailable,note:'Private encrypted owner-authored context and decisions. Source references point to saved messages, not current provider state or verified facts. Active is a label, not authority to act. Nothing becomes a task, grant or model instruction. Superseded records stay visible until deleted. At most the latest 100 records are shown.'};

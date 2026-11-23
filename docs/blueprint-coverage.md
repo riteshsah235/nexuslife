@@ -196,3 +196,8 @@ not note contents. Explicit owner input only; no inferred decisions, tool grants
 automatic tasks, model input or external action. This supplies a small editable
 context/decision structure, not automatic memory consolidation or a full knowledge
 graph. Any later staged encryption inventory must include this new collection.
+
+Active encrypted owner context/decisions now join exact/related retrieval and
+source briefs after decryption. Superseded records are excluded on the next
+request. Their words remain context only, never action lines or dated milestones,
+permissions or model instructions. No automatic inference or permanent index.

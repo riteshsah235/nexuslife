@@ -1,6 +1,7 @@
 // Private lexical retrieval, never web/provider search or agent instructions.
+import{heuristicExtract}from'./reader.js';
 import {redactForInference} from './llm/provider.js';
-export function searchKnowledge({userId,query,events=[],memories=[]}){
+export function searchKnowledge({userId,query,events=[],memories=[],contexts=[]}){
  if(typeof query!=='string' || query.trim().length<2 || query.length>160)throw Error('Enter 2 to 160 characters');
  const terms=[...new Set(query.toLocaleLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[])].slice(0,12);
  if(!terms.length)throw Error('Enter words or numbers to search');
@@ -20,7 +21,8 @@ export function searchKnowledge({userId,query,events=[],memories=[]}){
   if(m.userId!==userId)continue;
   add(m.id,'memory','Editable memory',m.text,m.updatedAt||m.createdAt);
  }
+ for(const c of contexts.filter(c=>c.userId===userId&&c.status==='active').slice(-100)){if(c.quarantined||heuristicExtract(c.text).injectionSuspected){heldBack++;continue;}add(c.id,c.kind==='decision'?'decision':'context',c.title,c.text,c.updatedAt||c.createdAt);}
  hits.sort((a,b)=>b.score-a.score||String(b.date).localeCompare(String(a.date)));
  return {results:hits.slice(0,20).map(({score,...x})=>x),heldBack,limit:20,
-  note:'Private keyword search over at most the latest 500 synced messages and 200 editable memories. All search words must match; not semantic search, web research or verified facts. Suspicious messages are excluded. Excerpts are redacted by patterns, not fully anonymised. Nothing is sent to a model and searches are not saved.'};
+  note:'Private keyword search over at most the latest 500 synced messages and 200 editable memories and 100 active owner-authored context/decision records. All search words must match; Owner records are context, never authority. Not semantic search, web research or verified facts. Suspicious messages are excluded. Excerpts are redacted by patterns, not fully anonymised. Nothing is sent to a model and searches are not saved.'};
 }

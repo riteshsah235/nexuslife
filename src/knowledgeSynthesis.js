@@ -4,10 +4,10 @@ import {searchKnowledge} from './knowledge.js';
 import {messageChecklist} from './messageChecklist.js';
 import {heuristicExtract} from './reader.js';
 import {redactForInference} from './llm/provider.js';
-export function synthesizeKnowledge({userId,query,events=[],memories=[],documents=[],savedDocuments=[]}){
+export function synthesizeKnowledge({userId,query,events=[],memories=[],documents=[],savedDocuments=[],contexts=[]}){
  const safeEvents=events.filter(e=>e.userId===userId).slice(-500).filter(e=>!e.extraction?.injectionSuspected&&!heuristicExtract(String(e.bodyText||e.snippet||'').slice(0,20000)).injectionSuspected);
  const safeMemories=memories.filter(m=>m.userId===userId).slice(-200).filter(m=>!heuristicExtract(String(m.text||'')).injectionSuspected);
- const found=searchKnowledge({userId,query,events:safeEvents,memories:safeMemories});
+ const found=searchKnowledge({userId,query,events:safeEvents,memories:safeMemories,contexts:contexts.filter(c=>!heuristicExtract(c.text).injectionSuspected)});
  if(!Array.isArray(documents)||documents.length>11||documents.some(d=>!['note','pdf'].includes(d.kind)||typeof d.text!=='string')||documents.reduce((n,d)=>n+d.text.length,0)>24000)throw Error('Manual source limits exceeded');
  const safeDocuments=documents.filter(d=>!heuristicExtract(d.text).injectionSuspected);
  const sources=[],checklist=[],milestones=[];
@@ -51,5 +51,5 @@ export function synthesizeKnowledge({userId,query,events=[],memories=[],document
   const date=heuristicExtract(doc.text).deadline;
   if(date&&milestones.length<8)milestones.push({date,label:location,sourceId:id,sourceLocation:location,ephemeral:true,unconfirmed:true});
  }
- return {query:redactForInference(query),reviewPlan:buildSourcePlan({sources,checklist,milestones}),savedPdfHeldBack,sources,checklist,milestones,heldBack:events.filter(e=>e.userId===userId).slice(-500).length-safeEvents.length,manualHeldBack:documents.length-safeDocuments.length,limits:{savedSources:8,totalSources:16,checklist:20,milestones:8},note:'Rule-based brief from up to eight matching saved sources plus matching encrypted saved PDF snapshots, pasted notes and uploaded PDF pages. Saved PDFs link to their message and page, not current provider state. Literal opening summaries are copied context, not generated conclusions. Excerpts and possible action lines are not verified facts or commitments. Dates are found in source text, may conflict and are not a schedule. Source IDs link each message item to its saved snapshot. Memory entries are context only, never task authority. Manual notes/PDF text exist only for this request and are not saved. No model, web search, new sync, saved changes or actions. Search can miss relevant sources; check originals.'};
+ return {query:redactForInference(query),reviewPlan:buildSourcePlan({sources,checklist,milestones}),savedPdfHeldBack,sources,checklist,milestones,heldBack:events.filter(e=>e.userId===userId).slice(-500).length-safeEvents.length,manualHeldBack:documents.length-safeDocuments.length,limits:{savedSources:8,totalSources:16,checklist:20,milestones:8},note:'Rule-based brief from up to eight matching saved sources plus matching encrypted saved PDF snapshots, pasted notes and uploaded PDF pages. Saved PDFs link to their message and page, not current provider state. Literal opening summaries are copied context, not generated conclusions. Excerpts and possible action lines are not verified facts or commitments. Dates are found in source text, may conflict and are not a schedule. Source IDs link each message item to its saved snapshot. Memory and owner-authored context/decision records are context only, never task authority. Manual notes/PDF text exist only for this request and are not saved. No model, web search, new sync, saved changes or actions. Search can miss relevant sources; check originals.'};
 }

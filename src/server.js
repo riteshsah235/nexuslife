@@ -764,8 +764,12 @@ route('POST','/api/knowledge/search',async(req,res)=>{
  const dek=rows.length||pdfRows.length?await userDek(session.userId):null;
  const {savedPdfContext}=await import('./savedPdfContext.js');
  const saved=pdfRows.length?await savedPdfContext({store,userId:session.userId,box,dek,events}):{documents:[],heldBack:0};
+ const {readContextRecords}=await import('./contextRecords.js');
+ const contextRows=await store.findBy('contextRecords',{userId:session.userId});
+ const contextData=await readContextRecords({store,userId:session.userId,box,dek:contextRows.length?await userDek(session.userId):null});
+ const contexts=contextData.records.map(r=>({...r,userId:session.userId}));
  const memories=rows.slice(-200).map(m=>({...m,text:dek?box.decrypt(dek,m.encText):m.encText}));
- try{const {relatedKnowledge}=await import('./relatedKnowledge.js');json(res,200,body.mode==='related'?relatedKnowledge({userId:session.userId,query:body.query,events,memories,savedDocuments:saved.documents}):searchKnowledge({userId:session.userId,query:body.query,events,memories}));}
+ try{const {relatedKnowledge}=await import('./relatedKnowledge.js');json(res,200,body.mode==='related'?relatedKnowledge({userId:session.userId,query:body.query,events,memories,contexts,savedDocuments:saved.documents}):searchKnowledge({userId:session.userId,query:body.query,events,memories,contexts}));}
  catch{json(res,400,{error:'Enter words or numbers to search'});}
 });
 
@@ -792,8 +796,12 @@ route('POST','/api/knowledge/synthesize',async(req,res)=>{
  const dek=rows.length||pdfRows.length?await userDek(session.userId):null;
  const {savedPdfContext}=await import('./savedPdfContext.js');
  const saved=pdfRows.length?await savedPdfContext({store,userId:session.userId,box,dek,events}):{documents:[],heldBack:0};
+ const {readContextRecords}=await import('./contextRecords.js');
+ const contextRows=await store.findBy('contextRecords',{userId:session.userId});
+ const contextData=await readContextRecords({store,userId:session.userId,box,dek:contextRows.length?await userDek(session.userId):null});
+ const contexts=contextData.records.map(r=>({...r,userId:session.userId}));
  const memories=rows.slice(-200).map(m=>({...m,text:dek?box.decrypt(dek,m.encText):m.encText}));
- try{json(res,200,{...synthesizeKnowledge({userId:session.userId,query:body.query,events,memories,documents,savedDocuments:saved.documents}),savedPdfHeldBack:saved.heldBack});}
+ try{json(res,200,{...synthesizeKnowledge({userId:session.userId,query:body.query,events,memories,contexts,documents,savedDocuments:saved.documents}),savedPdfHeldBack:saved.heldBack});}
  catch{json(res,400,{error:'Enter words or numbers to search'});}
 });
 
