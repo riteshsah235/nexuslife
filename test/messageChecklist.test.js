@@ -14,3 +14,7 @@ test('empty input and oversized/duplicate lists are bounded',()=>{
 test('informational sign-in notices do not become checklist action lines',()=>{
  const r=messageChecklist({bodyText:'A new sign-in on Linux\nWe noticed a new sign-in to your Google Account on a Linux device. If this was you, no action is required.'});assert.equal(r.items.length,0);
 });
+
+test('introductory and bare-verb fragments are not checklist tasks',()=>{
+ const r=messageChecklist({bodyText:'Read the\nPlease review\nReview your\nPlease submit the report.\nRead chapter 2.'});assert.deepEqual(r.items.map(i=>i.text),['Please submit the report.','Read chapter 2.']);
+});

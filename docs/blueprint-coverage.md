@@ -29,6 +29,10 @@ scope source; implementation substitutions below are explicit.
   copied source checklists, manual bounded PDF text extraction, manual notes/
   repo/meeting preparation, study ordering, travel-text parser, on-open break
   suggestions. These are bounded rules, not researched facts or complete plans.
+- Knowledge source briefs: up to 8 keyword-matching saved sources, excerpts,
+  source-linked action lines and possible dated milestones. Conflicting dates
+  and date-only precision preserved, no model or saved commitment. This expands
+  Phase 3 synthesis but is not semantic retrieval or a complete project plan.
 - Install/UI: responsive light/dark web app, install affordance where supported,
   no private offline cache/push. No app-store distribution promise.
 - Reliability/evaluation: PostgreSQL/TLS/transactions, durable fair-owner queue,
@@ -39,15 +43,9 @@ scope source; implementation substitutions below are explicit.
   fencing,503 pause behavior and deferred startup recovery are wired. No real
   production pause or restore drill has been run.
 
-## Current local batch, awaiting publication
-
-- Knowledge source briefs: up to 8 keyword-matching saved sources, excerpts,
-  source-linked action lines and possible dated milestones. Conflicting dates
-  and date-only precision preserved, no model or saved commitment. This expands
-  Phase 3 synthesis but is not semantic retrieval or a complete project plan.
-- Count/size encryption-readiness inventory, unconnected and not run on real data.
-
 ## Staged engineering, not enabled for real owners
+
+- Count/size encryption-readiness inventory, unconnected and not run on real data.
 
 - V2 fixed calendar/checklist parallel graph, default-off. Hosted isolated
   synthetic acceptance passed, diagnostic removed, payload fixtures cleaned.
