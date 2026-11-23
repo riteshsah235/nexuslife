@@ -32,6 +32,7 @@ export function loadConfig(env = process.env) {
     firebaseProjectId: env.FIREBASE_PROJECT_ID || '',
     firebaseApiKey: env.FIREBASE_API_KEY || '',
     emailAuthEnabled: bool(env.EMAIL_AUTH_ENABLED, false) && Boolean(env.FIREBASE_PROJECT_ID && env.FIREBASE_API_KEY),
+    enableParallelWorkflow: bool(env.ENABLE_PARALLEL_WORKFLOW, false),
     enableWorkflowGraph: bool(env.ENABLE_WORKFLOW_GRAPH, false),
     enableDrafts: bool(env.ENABLE_DRAFTS, false),
     userTimezone: env.USER_TIMEZONE || 'UTC',

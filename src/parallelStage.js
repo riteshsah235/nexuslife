@@ -7,7 +7,7 @@ export function validateParallelGraph(nodes){
  const done=new Set();while(done.size<nodes.length){const ready=nodes.filter(n=>!done.has(n.id)&&n.needs.every(id=>done.has(id)));if(!ready.length)throw Error('Cyclic graph');for(const n of ready)done.add(n.id);}
  const tails=nodes.filter(n=>!nodes.some(x=>x.needs.includes(n.id)));if(tails.length!==1||tails[0].id!=='review')throw Error('Single review terminal required');return nodes;
 }
-export async function runParallelStage({nodes,handlers,saved={},concurrency=2,checkpoint}){
+export async function runParallelStage({nodes,handlers,saved={},concurrency=2,checkpoint,stopped=()=>false}){
  validateParallelGraph(nodes);
  if(!Number.isInteger(concurrency)||concurrency<1||concurrency>2||typeof checkpoint!=='function')throw Error('Bounded scheduler contract required');
  if(!saved||typeof saved!=='object'||Array.isArray(saved)||Object.keys(saved).some(id=>!nodes.some(n=>n.id===id)))throw Error('Unknown saved output');
@@ -19,6 +19,7 @@ export async function runParallelStage({nodes,handlers,saved={},concurrency=2,ch
  }
  let commits=Promise.resolve(),failed;
  while(Object.keys(outputs).length<nodes.length){
+  if(stopped())return outputs;
   const ready=nodes.filter(n=>!Object.hasOwn(outputs,n.id)&&n.needs.every(id=>Object.hasOwn(outputs,id))).slice(0,concurrency);
   if(!ready.length)throw Error('No runnable node');
   // A wave is deliberately bounded. Failure waits for all siblings to finish;

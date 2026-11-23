@@ -261,7 +261,7 @@ route('GET', '/api/status', async (req, res) => {
     llmProvider: userId && (await processing.settings(userId)).aiEnabled && inferenceReady(config) ? 'groq' : 'heuristic',
     inferenceAvailable: inferenceReady(config),
     backgroundMode: 'awake-only',
-    workflowGraph: {enabled:config.enableWorkflowGraph,version:1,readOnly:true},
+    workflowGraph: {enabled:config.enableWorkflowGraph,version:config.enableParallelWorkflow?2:1,parallelEnabled:config.enableParallelWorkflow,readOnly:true},
     revision:config.revision,
     undoWindowMinutes: config.undoWindowMinutes,
     audit: userId ? { count: (await store.findBy('audit', { userId })).length } : null,

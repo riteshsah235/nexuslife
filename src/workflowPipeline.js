@@ -1,4 +1,5 @@
 // Fixed read-only DAG adapter. No provider write service is accepted here.
+import {messageChecklist} from './messageChecklist.js';
 import { isDeepStrictEqual } from 'node:util';
 import { executeGraph } from './workflow.js';
 import { extractStructured, validateExtraction } from './reader.js';
@@ -13,7 +14,7 @@ const draftValid = d => object(d) && Array.isArray(d.to) && d.to.length <= 10 &&
 const timeRange = x => object(x) && text(x.start,40) && text(x.end,40) && Number.isFinite(Date.parse(x.start)) && Date.parse(x.end)>Date.parse(x.start);
 const verificationValid = v => object(v) && typeof v.ok === 'boolean' && Array.isArray(v.checks) && v.checks.length <= 30 && v.checks.every(c=>object(c) && text(c.name,100) && typeof c.ok==='boolean' && text(c.detail,2000));
 const policyValid = p => object(p) && ['auto','approval','blocked','none'].includes(p.verdict) && Array.isArray(p.reasons) && p.reasons.length<=20 && p.reasons.every(r=>text(r,1000));
-export async function runReadOnlyGraph({store,config,services,event,now,jobContext}) {
+export async function runReadOnlyGraph({store,config,services,event,now,jobContext,version=1}) {
   if (config.enableDrafts || config.sendEnabled) throw new Error('Workflow v1 requires read-only mode');
   const isDemo = config.mode() === 'demo';
   const participants = [event.from,...(event.participants || [])].filter(Boolean);
@@ -32,13 +33,14 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
     return result;
   };
   const graphNow = now || (()=>Date.now());
-  return executeGraph({store,event,now:graphNow,jobContext,handlers:{
+  return executeGraph({store,event,now:graphNow,jobContext,version,handlers:{
     extract:{
       run:()=>extractStructured(config,event.bodyText || event.snippet || ''),
       metadata:r=>({extractor:r.extractor,injectionSuspected:r.extraction.injectionSuspected}),
       validate:r=>object(r) && object(r.extraction) && isDeepStrictEqual(validateExtraction(r.extraction),r.extraction) && text(r.extractor,120),
       commit:async(tx,r)=>{await tx.update('events',event.id,{extraction:r.extraction});return r.extraction.injectionSuspected ? {state:'blocked'} : {};}
     },
+    checklist:{run:async()=>messageChecklist(event),validate:r=>object(r)&&typeof r.quarantined==='boolean'&&Array.isArray(r.items)&&r.items.length<=12&&r.items.every(i=>object(i)&&text(i.text,1000)&&Number.isInteger(i.sourceStart)&&Number.isInteger(i.sourceEnd)&&i.sourceEnd>=i.sourceStart&&i.unconfirmed===true)},
     calendar:{
       run:async o=>{
         const cal = services.calendarStatus ? await services.calendarStatus(event) : {available:isDemo || config.enableCalendar!==false,label:isDemo?'sample busy data':'your live calendar',complete:true};
@@ -77,7 +79,7 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
         const card=existing || await tx.insert('approvals',{
           id:randomId('appr-'),runId:run.id,userId:event.userId,status:'pending',actionType:'draft.create',draft:o.draft,
           extractionSummary:{summary:o.extract.extraction.summary,deadline:o.extract.extraction.deadline,requestedAction:o.extract.extraction.requestedAction,injectionSuspected:false},
-          verification:r.verification,policy:r.policy,conflicts:o.calendar.conflicts,freeSlots:o.calendar.freeSlots,
+          verification:r.verification,policy:r.policy,...(version===2?{sourceChecklist:o.checklist}:{}),conflicts:o.calendar.conflicts,freeSlots:o.calendar.freeSlots,
           sourceEvent:{id:event.id,from:event.from,subject:event.subject,date:event.date,snippet:(event.snippet||'').slice(0,300),demo:!!event.demo},createdAt:new Date(graphNow()).toISOString()
         });
         return {state:'approval_pending',approvalId:card.id};

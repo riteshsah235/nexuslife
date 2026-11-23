@@ -21,7 +21,7 @@ test('invalid persisted closure/results and malformed worker outputs cannot reac
 test('fenced checkpoint failure waits for sibling and leaves dependent uncommitted',async()=>{
  const h=handlers();const committed=[];await assert.rejects(runParallelStage({nodes,handlers:h,checkpoint:async id=>{if(id==='calendar')throw Error('fenced');committed.push(id);}}),/fenced/);assert.ok(!committed.includes('review'));
 });
-test('node inputs and saved output are detached copies, stage is not in live dispatcher',async()=>{
+test('node inputs and saved output are detached copies and dispatcher never calls prototype directly',async()=>{
  const saved={extract:{ok:true,nested:{n:1}}};const h=handlers();h.calendar.run=async input=>{input.extract.nested.n=9;return{ok:true};};await runParallelStage({nodes,handlers:h,saved,checkpoint:async()=>{}});assert.equal(saved.extract.nested.n,1);
- const fs=await import('node:fs');for(const file of ['server.js','orchestrator.js','workflow.js'])assert.ok(!fs.readFileSync(new URL('../src/'+file,import.meta.url),'utf8').includes('parallelStage'));
+ const fs=await import('node:fs');for(const file of ['server.js','orchestrator.js'])assert.ok(!fs.readFileSync(new URL('../src/'+file,import.meta.url),'utf8').includes('parallelStage'));
 });

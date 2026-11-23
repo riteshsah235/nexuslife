@@ -49,3 +49,34 @@ Required acceptance before integration:
 This document does not claim parallel execution exists. The current deployment
 remains v1 serial. It also does not solve external event ingress, distributed
 execution, independent security review or production latency acceptance.
+
+## Versioned integration, staged default off
+
+The dispatcher now implements version2 behind `ENABLE_PARALLEL_WORKFLOW=false`
+by default. This flag requires the existing graph flag too. Existing version1
+runs still use the serial definition even if the v2 flag is enabled. Existing
+legacy runs remain legacy. Turning v2 off pauses unfinished v2 runs, never
+replays them under v1. Keep current code deployed to pause, do not deploy old
+code that cannot decode v2 documents.
+
+V2 forks only checklist and calendar, then joins both at review. It is a bounded
+wave scheduler, not a distributed scheduler or model-selected plan. It does not
+parallelize provider drafting before calendar output is available. Run/queue
+leases, source fingerprint, owner binding, three attempts and read-only adapter
+restrictions still apply. The local source checklist joins the approval record;
+no external action is added.
+
+Embedded PostgreSQL acceptance now covers sibling merge/audit continuity,
+close/reopen after only one sibling completed, expiry/replacement fencing,
+queue/run cancellation, source changes, review rollback, corrupt completion
+sets, legacy/version1 routing and quarantine/no-reply terminal paths. The helper
+scheduler is no longer isolated from workflow.js; it remains accessed only via
+the trusted versioned dispatcher, not an HTTP handler of its own.
+
+Deployment plan: publish with the new flag absent/false, check health and
+signed-in status/data and disabled sending/drafts, verify v1 stays active. Only
+after acceptance review should a separate enablement use v2 for genuinely new
+synced events. Never convert stored runs or add fake mail to a real workspace.
+No production-model, independent security or new-mail acceptance is implied by
+the synthetic database tests. This stage must not be described as live v2
+execution while the flag is false.
