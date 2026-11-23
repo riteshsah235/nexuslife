@@ -19,7 +19,7 @@ export function authUrl({ config, redirectUri, state, challenge, nonce, purpose 
     client_id: config.googleClientId,
     redirect_uri: redirectUri,
     response_type: 'code',
-    scope: (purpose === 'login' ? config.identityScopes() : config.googleScopes()).join(' '),
+    scope: (purpose !== 'connect' ? config.identityScopes() : config.googleScopes()).join(' '),
     access_type: purpose === 'connect' ? 'offline' : 'online',
     prompt: purpose === 'connect' ? 'consent' : 'select_account',
     state,
@@ -27,6 +27,7 @@ export function authUrl({ config, redirectUri, state, challenge, nonce, purpose 
     code_challenge: challenge,
     code_challenge_method: 'S256',
   });
+  if(purpose==='stepup')params.set('max_age','0');
   return `${AUTH_ENDPOINT}?${params.toString()}`;
 }
 

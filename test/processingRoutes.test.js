@@ -78,3 +78,8 @@ test('Never delegation is allowed as restrictive even above a numeric ceiling',a
  const d=await(await request('/api/delegations','alice')).json();assert.equal(d.levels['email.send'],'L4');
  assert.equal((await request('/api/delegations','alice','PUT',{levels:{'email.send':'L3'}})).status,400);
 });
+test('loosening a Never rule requires fresh explicit step-up, tightening does not',async()=>{
+ const denied=await request('/api/delegations','alice','PUT',{levels:{'draft.create':'L2'}});assert.equal(denied.status,409);
+ const session=(await store.findBy('sessions',{userId:'alice'}))[0];await store.update('sessions',session.id,{stepUpAt:new Date().toISOString()});assert.equal((await request('/api/delegations','alice','PUT',{levels:{'draft.create':'L2'}})).status,200);
+ await store.update('sessions',session.id,{stepUpAt:new Date(Date.now()-301000).toISOString()});assert.equal((await request('/api/delegations','alice','PUT',{levels:{'draft.create':'L4'}})).status,200);assert.equal((await request('/api/delegations','alice','PUT',{levels:{'draft.create':'L2'}})).status,409);
+});

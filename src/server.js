@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig, randomId } from './config.js';
 import { Store } from './store.js';
 import { connectPgStore } from './pgStore.js';
+import {delegationChange,hasFreshStepUp} from './delegationChange.js';
 import { safeEqual, readCookie, validWriteRequest, validOAuthState, validateLiveConfig, verifyGoogleIdToken } from './security.js';
 import { CryptoBox, hmacSign } from './cryptoBox.js';
 import { AuditLog } from './audit.js';
@@ -90,9 +91,9 @@ async function getSession(req) {
   return session;
 }
 
-async function setSession(res, userId, lifetime = 604800000) {
+async function setSession(res, userId, lifetime = 604800000, stepUpAt=null) {
   const id = randomId('sess_').replaceAll('-', '');
-  await store.insert('sessions', { id, userId, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + lifetime).toISOString() });
+  await store.insert('sessions', { id, userId, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + lifetime).toISOString(),...(stepUpAt?{stepUpAt}:{}) });
   const secure = config.nodeEnv === 'production' ? '; Secure' : '';
   res.setHeader('set-cookie', `nl_session=${id}.${hmacSign(config.sessionSecret, id)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${secure}`);
 }
@@ -280,6 +281,7 @@ function authRedirect(res, result) {
 async function beginGoogle(req, res, purpose) {
   if (!config.googleConfigured) return json(res, 503, { error: 'Google sign-in is not configured' });
   const session = await getSession(req);
+  if(purpose==='stepup'&&!session)return json(res,401,{error:'Sign in before verifying again'});
   if (purpose === 'connect') {
     if (!session) return json(res, 401, { error: 'Sign in before connecting Gmail' });
     const user = await store.get('users', session.userId);
@@ -290,13 +292,15 @@ async function beginGoogle(req, res, purpose) {
   const browserBinding = crypto.randomBytes(32).toString('base64url');
   const nonce = crypto.randomBytes(32).toString('base64url');
   await store.insert('oauthStates', { id: state, verifier, browserBinding, nonce, purpose,
-    userId: purpose === 'connect' ? session.userId : null,
-    sessionId: purpose === 'connect' ? session.id : null, createdAt: new Date().toISOString() });
+    userId: ['connect','stepup'].includes(purpose) ? session.userId : null,
+    sessionId: ['connect','stepup'].includes(purpose) ? session.id : null, createdAt: new Date().toISOString() });
   res.setHeader('set-cookie', `nl_oauth=${browserBinding}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=600${config.nodeEnv === 'production' ? '; Secure' : ''}`);
   const redirectUri = `${config.baseUrl}/api/auth/google/callback`;
   res.writeHead(302, { location: oauth.authUrl({ config, redirectUri, state, challenge, nonce, purpose }) });
   res.end();
 }
+
+route('GET','/api/auth/google/stepup',(req,res)=>beginGoogle(req,res,'stepup'));
 
 // Account login requests identity only. Reading Gmail is a separate consent.
 route('GET', '/api/auth/google/start', (req, res) => beginGoogle(req, res, 'login'));
@@ -313,10 +317,10 @@ route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
   }) : null;
   if (!saved) return authRedirect(res, { auth_error: 'expired' });
   if (url.searchParams.has('error')) return authRedirect(res, { auth_error: 'cancelled' });
-  if (!code || !['login', 'connect'].includes(saved.purpose)) return authRedirect(res, { auth_error: 'expired' });
+  if (!code || !['login', 'connect','stepup'].includes(saved.purpose)) return authRedirect(res, { auth_error: 'expired' });
   try {
     const current = await getSession(req);
-    if (saved.purpose === 'connect' && (!current || current.id !== saved.sessionId || current.userId !== saved.userId)) return authRedirect(res, { auth_error: 'session_changed' });
+    if (['connect','stepup'].includes(saved.purpose) && (!current || current.id !== saved.sessionId || current.userId !== saved.userId)) return authRedirect(res, { auth_error: 'session_changed' });
     const redirectUri = `${config.baseUrl}/api/auth/google/callback`;
     const tokens = await oauth.exchangeCode({ config, code, redirectUri, verifier: saved.verifier });
     const keyRes = await fetch('https://www.googleapis.com/oauth2/v3/certs', { signal: AbortSignal.timeout(15000) });
@@ -324,6 +328,13 @@ route('GET', '/api/auth/google/callback', async (req, res, params, url) => {
     const { keys } = await keyRes.json();
     const idClaims = verifyGoogleIdToken(tokens.id_token, { clientId: config.googleClientId, nonce: saved.nonce, keys });
     const userId = 'user-' + idClaims.sub;
+    if(saved.purpose==='stepup'){
+      const age=Date.now()/1000-idClaims.auth_time;
+      if(userId!==saved.userId||!Number.isFinite(age)||age<0||age>300)return authRedirect(res,{auth_error:'fresh_verification_required'});
+      await store.update('sessions',current.id,{stepUpAt:new Date(idClaims.auth_time*1000).toISOString()});
+      await audit.append(userId,'account.step_up',{provider:'google'});
+      return authRedirect(res,{auth:'verified_again'});
+    }
     if (saved.purpose === 'connect') {
       if (userId !== saved.userId || idClaims.email.toLowerCase() !== config.allowedGoogleEmail) return authRedirect(res, { auth_error: 'account_mismatch' });
       const granted = (tokens.scope || '').split(' ').filter(Boolean);
@@ -383,7 +394,7 @@ route('POST', '/api/auth/email/session', async (req, res) => {
     await new AuditLog(tx)._append(userId, 'account.signed_in', { provider: 'email-password' });
   });
   if (current) await store.remove('sessions', s => s.id === current.id);
-  await setSession(res, userId, 3600000);
+  await setSession(res, userId, 3600000,new Date(claims.auth_time*1000).toISOString());
   json(res, 200, { ok: true });
 });
 
@@ -692,17 +703,19 @@ route('GET', '/api/delegations', async (req, res) => {
 route('PUT', '/api/delegations', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
   const body = await readBody(req).catch(() => ({}));
-  const { ACTION_TYPES, LEVELS } = await import('./policy.js');
-  const levels = body.levels || {};
-  for (const [type, level] of Object.entries(levels)) {
-    const meta = ACTION_TYPES[type];
-    if (!meta || !LEVELS.includes(level)) return json(res, 400, { error: `invalid delegation: ${type}=${level}` });
-    if (level !== 'L4' && LEVELS.indexOf(level) > LEVELS.indexOf(meta.maxLevel)) {
-      return json(res, 400, { error: `${meta.label} cannot exceed ${meta.maxLevel}` });
-    }
-  }
-  await store.upsertBy('delegations', { userId: session.userId }, { id: randomId('del-'), userId: session.userId, levels });
-  await audit.append(session.userId, 'delegations.updated', { levels });
+  let result;
+  try{result=await store.mutate(async tx=>{
+    const current=await tx.get('sessions',session.id);
+    if(!current||current.userId!==session.userId)return {status:401,error:'Sign in again'};
+    const previous=(await tx.findBy('delegations',{userId:session.userId}))[0]?.levels||{};
+    const change=delegationChange(previous,body.levels||{});
+    if(change.loosens&&session.userId!==DEMO_USER&&!hasFreshStepUp(current))return {status:409,error:'Verify your identity again before loosening an autonomy rule. Google users: use Verify again below. Email users: sign out and sign in again. Then change the rule within five minutes.'};
+    await tx.upsertBy('delegations',{userId:session.userId},{id:randomId('del-'),userId:session.userId,levels:change.levels});
+    await new AuditLog(tx)._append(session.userId,'delegations.updated',{levels:change.levels,stepUpUsed:change.loosens});
+    return {levels:change.levels};
+  });}catch{return json(res,400,{error:'Invalid autonomy setting or ceiling exceeded'});}
+  if(result.status)return json(res,result.status,{error:result.error});
+  const levels=result.levels;
   json(res, 200, { ok: true, levels });
 });
 
