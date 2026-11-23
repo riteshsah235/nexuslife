@@ -82,3 +82,44 @@ transaction/maintenance context. Late plaintext insertion after a completed
 cursor pass is detected by a fresh verification pass in tests. Never interpret
 its local success as live migration, backup erasure or independent security
 acceptance.
+
+## Maintenance generation prototype
+
+`maintenanceGate.js` is isolated engineering only. It serializes a durable
+running/maintenance state under the existing PostgreSQL mutation lock. A worker
+acquires a generation ticket before compute and must check it again inside every
+commit transaction. Pause and resume each advance generation, so pre-pause work
+cannot wake after resume and commit stale results. Maintenance batches require
+the exact paused generation. Failure rolls back the batch while leaving the
+pause intact. Separate gate objects share persisted state.
+
+Three PostgreSQL tests cover stale-worker fencing before/after resume, exact
+maintenance generation, atomic rollback and malformed-state rejection. This
+prototype is NOT integrated with HTTP handlers, ingress, OAuth callbacks, queue
+claims or graph checkpoints. Until every writer uses it, it is not a maintenance
+barrier. It does not stop provider reads already in flight, produce a consistent
+backup, authorize recovery/write loss, or make the current codecs safe to enable.
+
+## Verified hosting documentation, account state still unresolved
+
+On23November2026 current Neon documentation describes Free history as at most
+sixhours capped at1GB of change history. Restore overwrites all databases on the
+branch and interrupts its connections; it is not a merge. Manual snapshots are
+listed as available, but snapshot storage is also priced, so availability is not
+proof of zero cost. Current project plan/history/quota must be checked directly.
+The signed-in console reached its project-list shell but rows remained loading
+placeholders; no project state was confirmed and no branch/snapshot was created.
+
+Render supports environment variables/secrets, but Free has no shell, one-off
+jobs or persistent disk. Its filesystem is unsuitable for recovery copies.
+Existing service dashboard remained blank during the bounded inspection. A
+secured runner and key-recovery custody must be verified before provisioning or
+migrating. No paid upgrade or new account has been shown necessary, and neither
+is authorized by this plan.
+
+Sources:
+- https://neon.com/docs/postgres/backup-restore/history-window
+- https://neon.com/docs/guides/backup-restore
+- https://neon.com/faqs/free-plan-limits-and-quotas
+- https://render.com/docs/configure-environment-variables
+- https://render.com/docs/free
