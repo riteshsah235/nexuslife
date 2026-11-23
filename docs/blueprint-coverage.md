@@ -43,6 +43,13 @@ scope source; implementation substitutions below are explicit.
   fencing,503 pause behavior and deferred startup recovery are wired. No real
   production pause or restore drill has been run.
 
+## Current local integration, awaiting publication
+
+- A combined brief over saved mail, temporary pasted notes and bounded PDF pages,
+  with copied opening summaries, excerpts, page/character locations and possible
+  milestones. No new provider reads, model calls, saved documents or commitments.
+  This closes the disconnected-input gap, not semantic retrieval or full planning.
+
 ## Staged engineering, not enabled for real owners
 
 - Count/size encryption-readiness inventory, unconnected and not run on real data.
@@ -111,9 +118,9 @@ These are remaining original outcomes, not permission blockers:
 
 ## Completion boundary
 
-The finite deliverable currently supported is an improved, tested private
-read-only beta with staged, clearly disabled engineering. The whole blueprint
-is not complete. Closeout must name the unbuilt outcomes above, preserve the same
-URL/data and disabled external effects, and avoid presenting external approval,
-independent review or a production recovery drill as code tasks already done.
-Do not start a new indefinite hardening programme to conceal those boundaries.
+The original blueprint remains the delivery scope, subject to existing restrictions.
+The improved private read-only beta is current progress, not completion. Continue
+remaining authorized engineering above and keep staged/blocked outcomes separate.
+Closeout must preserve the same URL/data and disabled external effects, and never
+present external approval, independent review or a production recovery drill as
+code tasks already done. Do not expand into unrelated hardening work.

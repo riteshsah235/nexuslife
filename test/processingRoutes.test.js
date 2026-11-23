@@ -84,3 +84,14 @@ test('loosening a Never rule requires fresh explicit step-up, tightening does no
  await store.update('sessions',session.id,{stepUpAt:new Date(Date.now()-301000).toISOString()});assert.equal((await request('/api/delegations','alice','PUT',{levels:{'draft.create':'L4'}})).status,200);assert.equal((await request('/api/delegations','alice','PUT',{levels:{'draft.create':'L2'}})).status,409);
 });
 test('source synthesis is authenticated, bounded, read-only and owner scoped',async()=>{assert.equal((await request('/api/knowledge/synthesize',null,'POST',{query:'synthetic retrieval'})).status,401);const before=await store.all('audit');const r=await request('/api/knowledge/synthesize','alice','POST',{query:'synthetic retrieval'});assert.equal(r.status,200);const result=await r.json();assert.equal(result.sources.length,1);assert.equal(result.sources[0].id,'search-a');assert.ok(!JSON.stringify(result).includes('private bob'));assert.deepEqual(await store.all('audit'),before);assert.equal((await request('/api/knowledge/synthesize','alice','POST',{query:'.*'})).status,400);});
+
+test('temporary notes and PDF synthesis is owner-scoped, read-only, validated and never contacts providers',async()=>{
+ const before=await store.all('audit'),events=await store.all('events');let calls=0;globalThis.fetch=async()=>{calls++;throw Error('Provider forbidden');};
+ try{const pdf=fs.readFileSync(new URL('./fixtures/study.pdf',import.meta.url)).toString('base64');const r=await request('/api/knowledge/synthesize','alice','POST',{query:'submit',notes:'Please submit the notes by 2026-12-05.',pdfBase64:pdf});assert.equal(r.status,200);const d=await r.json();assert.ok(d.sources.some(s=>s.kind==='note'));assert.ok(d.sources.some(s=>s.kind==='pdf'));assert.equal(calls,0);assert.deepEqual(await store.all('audit'),before);assert.deepEqual(await store.all('events'),events);
+ assert.equal((await request('/api/knowledge/synthesize','alice','POST',{query:'project',notes:'x'.repeat(12001)})).status,400);assert.equal((await request('/api/knowledge/synthesize','alice','POST',{query:'project',pdfBase64:'invalid'})).status,400);
+ }finally{globalThis.fetch=native;}
+});
+
+test('a suspicious uploaded PDF is held back as a whole without emitting source text',async()=>{
+ const pdf=fs.readFileSync(new URL('./fixtures/quarantine.pdf',import.meta.url)).toString('base64');const r=await request('/api/knowledge/synthesize','alice','POST',{query:'instructions',pdfBase64:pdf});assert.equal(r.status,200);const d=await r.json();assert.equal(d.manualHeldBack,1);assert.equal(d.sources.length,0);assert.equal(d.checklist.length,0);
+});

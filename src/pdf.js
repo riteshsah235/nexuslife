@@ -4,9 +4,14 @@ import {redactForInference} from './llm/provider.js';
 let active=false;
 export async function analyzePdf(base64) {
  if(active)throw Error('A PDF is already being processed. Try again shortly');
- active=true;try{return await analyzePdfIsolated(base64);}finally{active=false;}
+ const parsed=await readPdfSources(base64);
+ return analyzeParsedPdf(parsed);
 }
-async function analyzePdfIsolated(base64) {
+export async function readPdfSources(base64) {
+ if(active)throw Error('A PDF is already being processed. Try again shortly');
+ active=true;try{return await readPdfIsolated(base64);}finally{active=false;}
+}
+async function readPdfIsolated(base64) {
  if(typeof base64!=='string' || base64.length>684000 || !/^[A-Za-z0-9+/=]+$/.test(base64))throw Error('Choose a PDF under 500 KB');
  const data=Buffer.from(base64,'base64');
  if(data.length>512000 || !data.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('Choose a PDF under 500 KB');
@@ -17,6 +22,9 @@ async function analyzePdfIsolated(base64) {
   w.once('error',()=>{clearTimeout(timer);reject(Error('PDF parser could not process this file'));});
   w.once('exit',code=>{if(code!==0){clearTimeout(timer);reject(Error('PDF parser stopped before completion'));}});
  });
+ return parsed;
+}
+function analyzeParsedPdf(parsed){
  const extraction=heuristicExtract(parsed.text);
  if(extraction.injectionSuspected)return {quarantined:true,pages:parsed.pages,note:'PDF text was held back because it tried to direct the assistant. No checklist created.'};
  const lines=parsed.text.split(/\n|(?<=[.!?])\s+/).map(s=>s.trim()).filter(Boolean);

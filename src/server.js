@@ -725,10 +725,24 @@ route('POST','/api/knowledge/synthesize',async(req,res)=>{
  const session=await requireSession(req,res);if(!session)return;
  const body=await readBody(req).catch(()=>({}));
  if(typeof body.query!=='string' || body.query.trim().length<2 || body.query.length>160)return json(res,400,{error:'Enter 2 to 160 characters'});
+ if(body.notes!==undefined&&(typeof body.notes!=='string'||body.notes.length>12000))return json(res,400,{error:'Notes must be at most 12000 characters'});
+ const documents=[];
+ if(body.notes?.trim())documents.push({kind:'note',text:body.notes});
+ if(body.pdfBase64!==undefined){
+  if(session.userId===DEMO_USER)return json(res,403,{error:'Private manual input is disabled in sample mode'});
+  if(limited(req,'pdf',3))return json(res,429,{error:'Wait a minute before processing another PDF'});
+  try{const {readPdfSources}=await import('./pdf.js');const parsed=await readPdfSources(body.pdfBase64);
+   // A suspicious page holds back the entire document, not just that page.
+   const {heuristicExtract}=await import('./reader.js');
+   if(heuristicExtract(parsed.text).injectionSuspected)documents.push({kind:'pdf',page:1,text:parsed.text});
+   else documents.push(...parsed.sources.map(p=>({kind:'pdf',page:p.page,text:p.text})));
+  }catch(err){return json(res,400,{error:err.message});}
+ }
+ if(documents.length&&session.userId===DEMO_USER)return json(res,403,{error:'Private manual input is disabled in sample mode'});
  const [events,rows]=await Promise.all([store.findBy('events',{userId:session.userId}),store.findBy('memories',{userId:session.userId})]);
  const dek=rows.length?await userDek(session.userId):null;
  const memories=rows.slice(-200).map(m=>({...m,text:dek?box.decrypt(dek,m.encText):m.encText}));
- try{json(res,200,synthesizeKnowledge({userId:session.userId,query:body.query,events,memories}));}
+ try{json(res,200,synthesizeKnowledge({userId:session.userId,query:body.query,events,memories,documents}));}
  catch{json(res,400,{error:'Enter words or numbers to search'});}
 });
 
