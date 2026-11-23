@@ -242,3 +242,11 @@ Owner export/removal and staged encryption inventory include the collection.
 No automatic backfill or real user snapshot creation during development.
 This supplies a user-saved encrypted evidence ledger, not bank reconciliation,
 complete finance parsing or confirmed due-date notifications.
+
+Knowledge exact/related retrieval cache: up to64 entries/2MB process-wide, encrypted
+result payload with each workspace key, one-minute TTL. A fresh read of owner-filtered
+saved source rows and decrypted context state is hashed with owner/query/mode before
+any reuse, so changes/deletion/quarantine invalidate on the next lookup. No plaintext
+result cache, disk cache, vectors, external provider or Calendar caching. Database
+read/decrypt work still occurs; only matching/vector/ranking result work is reused.
+No claim of model-summary caching, batching or measured production latency gain.

@@ -58,6 +58,8 @@ if (!config.sessionSecret) {
 const box = new CryptoBox(config.masterKey);
 if (box.ephemeral) console.warn('[nexuslife] MASTER_KEY not set; using an ephemeral key (encrypted data will not survive restart).');
 const audit = new AuditLog(store);
+const{createRetrievalCache}=await import('./retrievalCache.js');
+const retrievalCache=createRetrievalCache({box});
 
 const DEMO_USER = 'demo-user';
 
@@ -811,7 +813,7 @@ route('POST','/api/knowledge/search',async(req,res)=>{
  if(typeof body.query!=='string' || body.query.trim().length<2 || body.query.length>160)return json(res,400,{error:'Enter 2 to 160 characters'});
  const [events,rows]=await Promise.all([store.findBy('events',{userId:session.userId}),store.findBy('memories',{userId:session.userId})]);
  const pdfRows=await store.findBy('attachmentReviews',{userId:session.userId});
- const dek=rows.length||pdfRows.length?await userDek(session.userId):null;
+ const dek=await userDek(session.userId);
  const {savedPdfContext}=await import('./savedPdfContext.js');
  const saved=pdfRows.length?await savedPdfContext({store,userId:session.userId,box,dek,events}):{documents:[],heldBack:0};
  const {readContextRecords}=await import('./contextRecords.js');
@@ -819,7 +821,7 @@ route('POST','/api/knowledge/search',async(req,res)=>{
  const contextData=await readContextRecords({store,userId:session.userId,box,dek:contextRows.length?await userDek(session.userId):null});
  const contexts=contextData.records.map(r=>({...r,userId:session.userId}));
  const memories=rows.slice(-200).map(m=>({...m,text:dek?box.decrypt(dek,m.encText):m.encText}));
- try{const {relatedKnowledge}=await import('./relatedKnowledge.js');json(res,200,body.mode==='related'?relatedKnowledge({userId:session.userId,query:body.query,events,memories,contexts,savedDocuments:saved.documents}):searchKnowledge({userId:session.userId,query:body.query,events,memories,contexts}));}
+ try{const {relatedKnowledge}=await import('./relatedKnowledge.js');const mode=body.mode==='related'?'related':'exact';json(res,200,await retrievalCache.run({userId:session.userId,dek,query:body.query,mode,snapshot:{events,rows,pdfRows,contextRows,contexts},build:async()=>mode==='related'?relatedKnowledge({userId:session.userId,query:body.query,events,memories,contexts,savedDocuments:saved.documents}):searchKnowledge({userId:session.userId,query:body.query,events,memories,contexts})}));}
  catch{json(res,400,{error:'Enter words or numbers to search'});}
 });
 
@@ -843,7 +845,7 @@ route('POST','/api/knowledge/synthesize',async(req,res)=>{
  if(documents.length&&session.userId===DEMO_USER)return json(res,403,{error:'Private manual input is disabled in sample mode'});
  const [events,rows]=await Promise.all([store.findBy('events',{userId:session.userId}),store.findBy('memories',{userId:session.userId})]);
  const pdfRows=await store.findBy('attachmentReviews',{userId:session.userId});
- const dek=rows.length||pdfRows.length?await userDek(session.userId):null;
+ const dek=await userDek(session.userId);
  const {savedPdfContext}=await import('./savedPdfContext.js');
  const saved=pdfRows.length?await savedPdfContext({store,userId:session.userId,box,dek,events}):{documents:[],heldBack:0};
  const {readContextRecords}=await import('./contextRecords.js');
@@ -1020,6 +1022,7 @@ route('DELETE', '/api/workspace', async (req,res) => {
   if (!user || body?.confirmation !== 'DELETE MY WORKSPACE' || body?.email !== user.email) return json(res,400,{error:'Type your workspace email and DELETE MY WORKSPACE to confirm'});
   if (Date.now()-Date.parse(session.createdAt)>600000) return json(res,409,{error:'Sign out and sign in again, then delete within ten minutes'});
   const {deleteWorkspaceData} = await import('./privacy.js');
+  retrievalCache.clear();
   const result = await deleteWorkspaceData({store,userId:session.userId});
   if (!result.ok) return json(res,409,{error:'Background work is running. Disable hourly processing, wait for it to finish and retry. Nothing was deleted.'});
   res.setHeader('set-cookie','nl_session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax');
