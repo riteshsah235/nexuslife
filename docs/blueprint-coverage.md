@@ -1,0 +1,121 @@
+# Original blueprint coverage
+
+Reviewed against Ritesh's NexusLife Architecture Blueprint v2.0, sections3-15,
+on 23 November 2026. This ledger separates a working private beta from the complete
+blueprint. It is not a completion certificate. The original PDF remains the
+scope source; implementation substitutions below are explicit.
+
+## Implemented in the same private app
+
+- Identity: verified Google subject login with PKCE/state/nonce, separate verified
+  email/password identities through Firebase, per-owner sessions and ownership
+  checks. Email and Google identities are not silently merged.
+- Gmail/Calendar: optional approved 2804 trial Gmail read-only connection, newest 10
+  messages in the current 7-day query, durable dedup/ingress/jobs, primary-calendar
+  free/busy only, plus bounded calendar-file import. No event-detail read.
+- Core flow: quarantined structured extraction, deterministic calendar checks,
+  in-app reply preparation, verification/policy, local review card and source
+  snapshot. V1 fixed durable graph checkpoints/retries, transactional review,
+  claim/owner/source fencing, bounded attempts and explicit failed jobs.
+- Controls: per-action autonomy UI, restrictive ceilings, fresh identity step-up
+  before loosening rules, local cancellation/uncertain-action recovery. Disconnect
+  requests Google revocation and removes credentials/jobs, but does not erase
+  workspace keys/history. No real mail-send implementation or send permission.
+- Privacy: encrypted credentials/memories/imported busy data, honest disclosures,
+  pattern redaction, owner export/removal and retained-audit warning. Mail, runs,
+  cards and audit are still not application-level encrypted in live storage.
+- Breadth: task relevance/status, on-open Brief/evening counts, payment-message
+  Ledger without verified totals, editable memory, keyword Knowledge retrieval,
+  copied source checklists, manual bounded PDF text extraction, manual notes/
+  repo/meeting preparation, study ordering, travel-text parser, on-open break
+  suggestions. These are bounded rules, not researched facts or complete plans.
+- Install/UI: responsive light/dark web app, install affordance where supported,
+  no private offline cache/push. No app-store distribution promise.
+- Reliability/evaluation: PostgreSQL/TLS/transactions, durable fair-owner queue,
+  backoff/cancellation, five regression/eval paths, quota accounting, bounded
+  inference and pattern-redacted untrusted model inputs. Synthetic metrics do
+  not establish independent accuracy, real draft acceptance or production SLA.
+- Maintenance: request/tick generation fencing, refresh/ingress/checkpoint
+  fencing,503 pause behavior and deferred startup recovery are wired. No real
+  production pause or restore drill has been run.
+
+## Current local batch, awaiting publication
+
+- Knowledge source briefs: up to 8 keyword-matching saved sources, excerpts,
+  source-linked action lines and possible dated milestones. Conflicting dates
+  and date-only precision preserved, no model or saved commitment. This expands
+  Phase 3 synthesis but is not semantic retrieval or a complete project plan.
+- Count/size encryption-readiness inventory, unconnected and not run on real data.
+
+## Staged engineering, not enabled for real owners
+
+- V2 fixed calendar/checklist parallel graph, default-off. Hosted isolated
+  synthetic acceptance passed, diagnostic removed, payload fixtures cleaned.
+  Reconstruction of dispatcher objects was tested, not real process crash.
+- Content encryption, separately retained audit encryption/key rewrap, unified
+  transaction facade, resumable batch migration and paused coordinator with
+  locked final verification. Local reopen/closed-copy restore tests passed.
+  None is imported by the server; no production key or migration exists.
+
+## Unbuilt engineering within current private read-only scope
+
+These are remaining original outcomes, not permission blockers:
+
+- Broader note/PDF/mail milestone synthesis beyond bounded excerpts and manual
+  input; encrypted semantic/vector retrieval and context/decision structure.
+- Workflow tracing with stage/network latency and per-workflow token attribution,
+  quota alerts, cache invalidation and low-priority batching. Current allowance
+  counters and synthetic timing are partial implementations, not cost tracing.
+- Explicit adaptive/bounded planning beyond fixed v1/v2 graphs and stronger
+  completeness/tone evaluation. No tool-capable model is introduced implicitly.
+- More complete finance/renewal parsing, linked due alerts and encrypted Ledger;
+  current matched amounts are unconfirmed and not transactions.
+- Per-worker credential/capability boundary and egress restrictions beyond
+  current modules/read-only service shape. Shared server process is not an
+  isolated-worker or least-IAM proof.
+- Passkey enrollment/login/recovery, structured audit/secret rotation and
+  incident/abuse operations. Authentication changes require careful recovery
+  acceptance; do not lock out the working identity path.
+- Automatic email-PDF attachment extraction, strict attachment resource controls
+  and source binding. Manual upload is not an automatic attachment pipeline.
+- Hosted maintenance acceptance, secured operator runner, real-size performance
+  acceptance and recovery/key-custody validation. These are prerequisites for
+  encryption activation, not a reason to migrate first.
+
+## External constraints or explicit user gates
+
+- Gmail drafts/sending, Calendar writes, automatic repository access and new
+  event-detail reads need approval through the existing decision gates. Broad
+  OAuth capability or general build scope is not permission to activate them.
+- Public Google audience/verification, new accounts/scopes and paid services are
+  gated. Existing free-only requirement stands. No paid capacity is assumed.
+- Exact-time morning/evening cycles, timely wellness nudges, continuous event mesh
+  and push delivery are not implemented on sleeping free Render. A reliable
+  scheduler/delivery design and any new service/cost approval remain unresolved.
+  An awake-only hourly queue is not continuous automation.
+- Automatic researched Scout briefs and connected repo digests require the
+  missing permitted sources/connectors. Manual pasted-context packs are not a
+  substitute for connected/researched outcomes.
+- Production encryption recovery is unverified. Neon account console stayed in a
+  loading shell/spinner through bounded checks; Render recovery dashboard was
+  blank. Free history/quota and safe restore destination not confirmed. Official
+  docs describe branch-wide overwrite and potentially billed snapshots. Do not
+  retry Neon on a timer without a new availability/access signal. Existing
+  allowed alternatives are private local synthetic restore tests and continued
+  compatible code, neither proves a production restore path.
+- Cloud KMS, no-standing-admin-access and Mode C attested enclaves are not achieved
+  by environment-key encryption. Their service/cost/operational design remains
+  unresolved; do not claim Mode A blueprint security in full.
+- Independent 150-200 message quality study, draft acceptance, under-60-second real latency,
+  five-to-ten-person beta daily cycles, pen test, Google/CASA and legal/compliance
+  review require independent evidence/humans. Author-written fixtures cannot
+  complete those outcomes.
+
+## Completion boundary
+
+The finite deliverable currently supported is an improved, tested private
+read-only beta with staged, clearly disabled engineering. The whole blueprint
+is not complete. Closeout must name the unbuilt outcomes above, preserve the same
+URL/data and disabled external effects, and avoid presenting external approval,
+independent review or a production recovery drill as code tasks already done.
+Do not start a new indefinite hardening programme to conceal those boundaries.

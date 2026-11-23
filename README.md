@@ -6,6 +6,9 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 **Status:** tested private beta, not a verified public Gmail product or a production availability promise.
 **License:** all rights reserved. This is a private repository.
 
+See [original blueprint coverage](docs/blueprint-coverage.md) for implemented, staged,
+unbuilt and externally gated outcomes. This release does not complete the whole blueprint.
+
 ## What works now
 
 - Google identity sign-in using a signed, verified identity token, PKCE, browser-bound state and nonce checks. Account login requests name and verified email only.
