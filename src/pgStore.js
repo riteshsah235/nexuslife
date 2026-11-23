@@ -46,6 +46,16 @@ export class PgStore {
       return work(new PgStore(query, null, true));
     });
   }
+  // Exact replacement is required by offline encrypted-content migration:
+  // JSON merge would leave old plaintext fields behind. Transaction only.
+  async replace(name,id,doc) {
+    if(!this.inTransaction)throw new Error('Transactional replacement required');
+    if(doc.id!==id)throw new Error('Document identity mismatch');
+    const existing=await this.get(name,id);
+    if(!existing)return null;
+    await this.query('UPDATE documents SET doc = $3 WHERE collection = $1 AND id = $2',[name,id,JSON.stringify(doc)]);
+    return doc;
+  }
   async _update(name, id, patch) {
     const existing = await this.get(name, id);
     if (!existing) return null;
