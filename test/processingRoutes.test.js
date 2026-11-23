@@ -130,3 +130,19 @@ test('queued inbox sync integrates default-off encrypted PDF review without leak
  }finally{globalThis.fetch=native;await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:false,attachmentsEnabled:false});}
 });
 test('related-source mode is authenticated, owner bound, request-local and has no saved changes',async()=>{assert.equal((await request('/api/knowledge/search',null,'POST',{query:'retrieval',mode:'related'})).status,401);const before=await store.all('audit'),events=await store.all('events');const r=await request('/api/knowledge/search','alice','POST',{query:'synthetic retrieval',mode:'related'});assert.equal(r.status,200);const d=await r.json();assert.equal(d.method,'local-sparse-concepts-v1');assert.ok(d.results.some(x=>x.id==='search-a'));assert.ok(!JSON.stringify(d).includes('private bob'));assert.deepEqual(await store.all('audit'),before);assert.deepEqual(await store.all('events'),events);});
+test('structured context CRUD is owner-bound, encrypted, explicit and exportable without executable authority',async()=>{
+ assert.equal((await request('/api/context-records',null)).status,401);
+ const input={kind:'decision',status:'active',title:'Synthetic report choice',text:'Use a blue chart because it reads clearly.',sourceIds:['search-a']};
+ assert.equal((await request('/api/context-records','bob','POST',input)).status,400);
+ const created=await request('/api/context-records','alice','POST',input);assert.equal(created.status,200);const{id}=await created.json();
+ const raw=await store.get('contextRecords',id);assert.ok(raw.encRecord.startsWith('v1:'));assert.ok(!JSON.stringify(raw).includes('blue chart'));
+ let list=await(await request('/api/context-records','alice')).json();assert.equal(list.records.find(r=>r.id===id).text,input.text);assert.equal(list.records.find(r=>r.id===id).sources[0].available,true);
+ assert.equal((await(await request('/api/context-records','bob')).json()).records.length,0);
+ assert.equal((await request('/api/context-records/'+id,'bob','PUT',{...input,sourceIds:[]})).status,404);assert.equal((await request('/api/context-records/'+id,'bob','DELETE')).status,404);
+ assert.equal((await request('/api/context-records/'+id,'alice','PUT',{...input,status:'superseded'})).status,200);
+ const exported=await(await request('/api/workspace/export','alice')).json();assert.equal(exported.data.contextRecords.find(r=>r.id===id).record.status,'superseded');assert.ok(!JSON.stringify(exported.data.contextRecords).includes('encRecord'));
+ assert.equal((await request('/api/context-records','alice','POST',{...input,kind:'authority'})).status,400);
+ assert.equal((await request('/api/context-records','alice','POST',{...input,text:'x'.repeat(4001)})).status,400);
+ await store.remove('events',e=>e.id==='search-a');list=await(await request('/api/context-records','alice')).json();assert.equal(list.records.find(r=>r.id===id).sources[0].available,false);
+ assert.equal((await request('/api/context-records/'+id,'alice','DELETE')).status,200);assert.equal(await store.get('contextRecords',id),null);
+});

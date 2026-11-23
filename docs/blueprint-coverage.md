@@ -187,3 +187,12 @@ Every request rebuilds from current saved inputs, so changed/deleted sources lea
 no retained vectors. No model/provider, persistent index or new stored data.
 This is bounded local related-word retrieval, not general semantic embeddings,
 an encrypted vector database or completed semantic/context-decision architecture.
+
+Structured context/decision records: owner-created kind/status/title/notes with up
+to five same-owner saved message references. Entire record is workspace-DEK
+encrypted in contextRecords; list/edit/supersede/delete, unavailable-reference
+labels, owner export and workspace removal supported. Audit contains record IDs,
+not note contents. Explicit owner input only; no inferred decisions, tool grants,
+automatic tasks, model input or external action. This supplies a small editable
+context/decision structure, not automatic memory consolidation or a full knowledge
+graph. Any later staged encryption inventory must include this new collection.

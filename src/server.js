@@ -797,6 +797,38 @@ route('POST','/api/knowledge/synthesize',async(req,res)=>{
  catch{json(res,400,{error:'Enter words or numbers to search'});}
 });
 
+route('GET','/api/context-records',async(req,res)=>{
+ const session=await requireSession(req,res);if(!session)return;
+ const {readContextRecords}=await import('./contextRecords.js');
+ const hasRows=(await store.findBy('contextRecords',{userId:session.userId})).length>0;
+ json(res,200,await readContextRecords({store,userId:session.userId,box,dek:hasRows?await userDek(session.userId):null}));
+});
+for(const method of ['POST','PUT'])route(method,method==='POST'?'/api/context-records':'/api/context-records/:id',async(req,res)=>{
+ const session=await requireSession(req,res);if(!session)return;
+ if(session.userId===DEMO_USER)return json(res,403,{error:'Private context editing is disabled in the sample workspace'});
+ const {validateContextRecord,validateContextSources}=await import('./contextRecords.js');const body=await readBody(req).catch(()=>null);let record;
+ try{record=validateContextRecord(body);await validateContextSources(store,session.userId,record.sourceIds);}catch(err){return json(res,400,{error:err.message});}
+ if(method==='PUT'){const previous=await store.get('contextRecords',req.params.id);if(!previous||previous.userId!==session.userId)return json(res,404,{error:'not found'});}
+ const dek=await userDek(session.userId);if(!dek)return json(res,409,{error:'Workspace encryption key unavailable'});
+ const result=await store.mutate(async tx=>{
+  const existing=method==='PUT'?await tx.get('contextRecords',req.params.id):null;
+  if(method==='PUT'&&(!existing||existing.userId!==session.userId))return{status:404,error:'not found'};
+  if(!existing&&(await tx.findBy('contextRecords',{userId:session.userId})).length>=100)return{status:409,error:'Limit of 100 context records reached. Delete a record before adding another.'};
+  // References and owner are rechecked inside the same transaction as the save.
+  try{await validateContextSources(tx,session.userId,record.sourceIds);}catch{return{status:409,error:'A source message changed. Review your references.'};}
+  const now=new Date().toISOString(),id=existing?.id||randomId('ctx-');
+  if(existing)await tx.update('contextRecords',id,{encRecord:box.encrypt(dek,JSON.stringify(record)),updatedAt:now});
+  else await tx.insert('contextRecords',{id,userId:session.userId,encRecord:box.encrypt(dek,JSON.stringify(record)),createdAt:now,updatedAt:now});
+  await new AuditLog(tx)._append(session.userId,existing?'context.updated':'context.created',{recordId:id});return{id};
+ });
+ if(result.status)return json(res,result.status,{error:result.error});json(res,200,{ok:true,id:result.id});
+});
+route('DELETE','/api/context-records/:id',async(req,res)=>{
+ const session=await requireSession(req,res);if(!session)return;
+ const ok=await store.mutate(async tx=>{const r=await tx.get('contextRecords',req.params.id);if(!r||r.userId!==session.userId)return false;await tx.remove('contextRecords',d=>d.id===r.id&&d.userId===session.userId);await new AuditLog(tx)._append(session.userId,'context.deleted',{recordId:r.id});return true;});
+ json(res,ok?200:404,{ok});
+});
+
 route('GET', '/api/memories', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
   const dek = await userDek(session.userId);
