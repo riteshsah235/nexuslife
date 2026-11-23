@@ -79,6 +79,13 @@ scope source; implementation substitutions below are explicit.
   and possible milestones with message/page/character proof. Read-only decrypt on
   request, no new Gmail read, model input or vector index.
 
+## Current local tracing work, not yet published
+
+- Content-free Calendar free/busy timing and outcome under trusted workflow
+  run/stage attribution, latest200 measurements per owner, export/removal covered.
+  No URL, token, busy range or response stored. No cache added to verification.
+  Missing/older measurements remain unknown, not zero.
+
 ## Staged engineering, not enabled for real owners
 
 - Count/size encryption-readiness inventory, unconnected and not run on real data.

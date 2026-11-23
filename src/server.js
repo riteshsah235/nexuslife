@@ -24,6 +24,7 @@ import * as gmail from './google/gmail.js';
 import * as calendar from './google/calendar.js';
 import { authenticateFirebase } from './firebaseAuth.js';
 
+import{traceService,workflowServiceStatus}from'./networkTrace.js';
 import {createInferenceMeter,tokenAllowanceStatus,workflowInferenceStatus,quotaAlerts} from './inferenceMeter.js';
 import { inferenceBudgetStatus } from './inferenceBudget.js';
 import { createProcessing } from './processing.js';
@@ -187,7 +188,7 @@ const services = {
     const token = await liveAccessToken(event.userId);
     if (!token) throw new Error('No active Google connection for calendar verification');
     const now = Date.now();
-    return calendar.listBusy(token, { timeMin: new Date(now).toISOString(), timeMax: new Date(now + 7 * 86400000).toISOString() });
+    return traceService({store,userId:event.userId,service:'calendar-freebusy',work:()=>calendar.listBusy(token, { timeMin: new Date(now).toISOString(), timeMax: new Date(now + 7 * 86400000).toISOString() })});
   },
   async createDraft(userId, draft, event) {
     if (!config.enableDrafts) throw new Error('Gmail draft writing is not connected for this trial');
@@ -549,7 +550,8 @@ route('GET', '/api/runs', async (req, res) => {
   const runs = (await store.findBy('runs', { userId: session.userId })).
   sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const telemetry=await workflowInferenceStatus(store,session.userId,runs.map(r=>r.id));
-  json(res, 200, { runs: runs.map(({workflow,...r}) => ({...r,inference:telemetry[r.id],...(workflow ? {workflow:{version:workflow.version,completed:workflow.completed,attempts:workflow.attempts}} : {})})) });
+  const serviceTelemetry=await workflowServiceStatus(store,session.userId,runs.map(r=>r.id));
+  json(res, 200, { runs: runs.map(({workflow,...r}) => ({...r,inference:telemetry[r.id],services:serviceTelemetry[r.id],...(workflow ? {workflow:{version:workflow.version,completed:workflow.completed,attempts:workflow.attempts}} : {})})) });
 });
 
 route('GET', '/api/triage', async (req,res) => {
