@@ -12,6 +12,7 @@
     "dev": "node --watch src/server.js",
     "test": "node --test test/*.test.js",
     "eval": "node eval/run.mjs",
+    "eval:workflow": "node eval/workflowLoad.mjs",
     "eval:triage": "node eval/triage.mjs",
     "eval:benchmark": "node eval/benchmark.mjs"
   },

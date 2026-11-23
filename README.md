@@ -194,6 +194,8 @@ Tests cover calendar math, policy decisions, reader/injection examples, draft ch
 
 Synthetic OAuth tests simulate the provider and do not prove Google's current live consent behavior. Hosted acceptance must separately check actual sign-in, selected identity, persisted data and restricted feature flags. Browser acceptance checks cover phone/desktop layouts, both themes, theme persistence and theme operation when the status API fails. A passing test suite or dependency audit is not a security certification.
 
+`npm run eval:workflow` runs 32 fixed synthetic events across four owners on an embedded PostgreSQL engine, checks owner rotation, graph/card counts, no external actions and the audit chain, and reports local handler median/p95/max latency. It rebuilds the processing object halfway, not the database/process. No real model/Google/network latency or production traffic is measured; database reopen/interruption is covered in separate tests. Do not read this as a capacity or under-60-second SLA.
+
 ## Deployment and rollback
 
 The existing service uses the **free Render web service** and free Neon PostgreSQL. No paid tier is enabled. Render deploys commits from this repository's `main` branch. `render.yaml` uses `npm ci` and exposes `/health` for process health.
