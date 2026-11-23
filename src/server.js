@@ -688,7 +688,7 @@ route('PUT', '/api/delegations', async (req, res) => {
   for (const [type, level] of Object.entries(levels)) {
     const meta = ACTION_TYPES[type];
     if (!meta || !LEVELS.includes(level)) return json(res, 400, { error: `invalid delegation: ${type}=${level}` });
-    if (LEVELS.indexOf(level) > LEVELS.indexOf(meta.maxLevel)) {
+    if (level !== 'L4' && LEVELS.indexOf(level) > LEVELS.indexOf(meta.maxLevel)) {
       return json(res, 400, { error: `${meta.label} cannot exceed ${meta.maxLevel}` });
     }
   }

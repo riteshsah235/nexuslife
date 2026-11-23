@@ -51,10 +51,9 @@ test('L3 allows auto execution inside the thread', () => {
   assert.equal(d.verdict, 'auto');
 });
 
-test('delegation level is capped at the action ceiling', () => {
+test('Never is restrictive and must not clamp to approval', () => {
   const d = decide({ actionType: 'email.send', delegations: { 'email.send': 'L4' }, sendEnabled: true, payload: { to: ['a@b.c'] }, allowedRecipients: ['a@b.c'] });
-  // L4 clamps to maxLevel L2, so this is an approval, not a block.
-  assert.equal(d.verdict, 'approval');
+  assert.equal(d.verdict, 'blocked');
 });
 
 test('PII minimization redacts card numbers and OTPs but keeps task data', () => {
@@ -62,4 +61,10 @@ test('PII minimization redacts card numbers and OTPs but keeps task data', () =>
   assert.match(out, /\[card-redacted\]/);
   assert.match(out, /ritesh@example\.com/);
   assert.match(out, /Nov 23/);
+});
+
+test('Never blocks every supported action even with an external recipient',()=>{
+ for(const actionType of Object.keys(ACTION_TYPES)){
+  const d=decide({actionType,delegations:{[actionType]:'L4'},sendEnabled:true,payload:{to:['outside@example.invalid']},allowedRecipients:[]});assert.equal(d.verdict,'blocked',actionType);
+ }
 });

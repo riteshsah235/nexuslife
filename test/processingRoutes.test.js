@@ -73,3 +73,8 @@ test('knowledge search requires owner session and returns only owned saved conte
  const r=await request('/api/knowledge/search','alice','POST',{query:'project'});assert.equal(r.status,200);const d=await r.json();assert.equal(d.results.length,1);assert.equal(d.results[0].id,'search-a');assert.ok(!JSON.stringify(d).includes('private bob'));
  assert.equal((await request('/api/knowledge/search','alice','POST',{query:'.*'})).status,400);
 });
+test('Never delegation is allowed as restrictive even above a numeric ceiling',async()=>{
+ const r=await request('/api/delegations','alice','PUT',{levels:{'draft.create':'L4','email.send':'L4',payment:'L4'}});assert.equal(r.status,200);
+ const d=await(await request('/api/delegations','alice')).json();assert.equal(d.levels['email.send'],'L4');
+ assert.equal((await request('/api/delegations','alice','PUT',{levels:{'email.send':'L3'}})).status,400);
+});

@@ -42,6 +42,7 @@ export function decide({ actionType, delegations = {}, sendEnabled = false, payl
 
   let level = delegations[actionType] || meta.defaultLevel;
   if (!LEVELS.includes(level)) level = meta.defaultLevel;
+  if (level === 'L4') return {verdict:'blocked',reasons:[`${label} is set to Never (L4)`]};
   if (levelAtLeast(level, meta.maxLevel)) level = meta.maxLevel;
 
   // Taint tracking: values derived from untrusted mail/PDF text may never
