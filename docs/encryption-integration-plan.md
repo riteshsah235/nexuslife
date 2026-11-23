@@ -185,3 +185,22 @@ JSON store is single-process and caches documents; this test is not evidence of
 multi-instance production pause/resume. No hosted pause or production recovery
 exercise has been performed. The encryption adapters remain disconnected.
 This slice does not provision keys, validate a backup or authorize a migration.
+
+## Paused migration coordinator, isolated only
+
+`encryptedMigrationCoordinator.js` is an unconnected offline coordinator, not an
+operator CLI or HTTP route. Each bounded content/audit batch and its coordinator
+checkpoint commit under the exact paused generation. It rejects equal master
+keys and never automatically resumes writes. Final verification runs in the
+same locked PostgreSQL transaction and returns counts/hash-chain status only.
+Reopening a completed migration rechecks all protected rows, so a saved complete
+marker does not conceal a later rogue plaintext write. No plaintext reversal is
+an implicit fallback.
+
+Synthetic tests cover batch failure rollback, missing keys, durable restart,
+remaining paused and restoring an isolated closed pre-migration database copy.
+These local copies are not provider backup/restore evidence. Full audit scans
+still occur per audit batch and final verification; largest real-size timing and
+hosting transaction limits remain to be checked before a production window.
+There is no key provisioning, backup creation, live migration command, production
+data copy, changed retention policy or automatic activation in this module.
