@@ -1,6 +1,7 @@
 // Read-only processing, per-workspace switches, and bounded catch-up scheduling.
 import { WorkQueue } from './workQueue.js';
 import { runEvent } from './orchestrator.js';
+import { cancelWorkflows } from './workflow.js';
 import { inferenceReady } from './llm/provider.js';
 
 export function createProcessing({ store, audit, config, services, syncGmail, now = () => Date.now() }) {
@@ -19,8 +20,8 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
       if (!event || event.userId !== job.userId) throw new Error('Event unavailable');
       if (!event.demo && !(await store.findBy('connections', { userId: job.userId, status: 'active' })).length) return { skipped: 'Gmail disconnected' };
       const oldRun = (await store.findBy('runs', { eventId: event.id, userId: job.userId }))[0];
-      if (oldRun && ['done','blocked','approval_pending'].includes(oldRun.state)) return { runId: oldRun.id, state: oldRun.state };
-      if (oldRun) {
+      if (oldRun && ['done','blocked','approval_pending','cancelled'].includes(oldRun.state)) return { runId: oldRun.id, state: oldRun.state };
+      if (oldRun && !oldRun.workflow) {
         // Expired read-only processing may restart, never external actions.
         const cards = await store.findBy('approvals', { runId: oldRun.id });
         if (cards.length) return { runId: oldRun.id, state: 'review_exists' };
@@ -44,7 +45,7 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
       // Never pass the original mutable global config to a tenant's pipeline.
       const scoped = { ...config, llmProvider: aiAllowed ? config.llmProvider : 'heuristic',
         inferenceApproved: aiAllowed, enableDrafts: false, sendEnabled: false };
-      const run = await runEvent({ store, audit, config: scoped, services: { getBusy: services.getBusy }, event });
+      const run = await runEvent({ store, audit, config: scoped, services: { getBusy: services.getBusy, calendarStatus: services.calendarStatus }, event, jobContext: {id:job.id,claimId:job.claimId} });
       if (run.state === 'failed') throw new Error('Processing failed');
       await store.update('events', event.id, { status: 'processed', processedAt: new Date(now()).toISOString() });
       return { runId: run.id, state: run.state };
@@ -69,6 +70,7 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
     finally { active = false; }
   }
   return { queue, settings, tick,
+    async cancel(userId) { await queue.cancel(userId); await cancelWorkflows(store,userId); },
     async save(userId, patch) {
       const old = await settings(userId);
       if (patch.aiEnabled && !inferenceReady(config)) throw new Error('Private inference is not configured');

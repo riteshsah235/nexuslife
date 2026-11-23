@@ -1,0 +1,99 @@
+// Bounded workflow checkpoints. Graph definitions and handlers are trusted code,
+// never message/model output. Outputs stay private alongside existing run data.
+import { createHash, randomUUID } from 'node:crypto';
+import { AuditLog } from './audit.js';
+export const GRAPH_VERSION = 1;
+export const GRAPH = Object.freeze([
+  { id: 'extract', needs: [] }, { id: 'calendar', needs: ['extract'] },
+  { id: 'draft', needs: ['extract','calendar'] },
+  { id: 'verify', needs: ['extract','calendar','draft'] },
+  { id: 'policy', needs: ['draft','verify'] },
+  { id: 'review', needs: ['extract','calendar','draft','verify','policy'] }
+]);
+export const terminal = r => ['done','blocked','approval_pending','cancelled'].includes(r.state);
+export class WorkflowBusy extends Error {}
+export class WorkflowFenced extends Error {}
+export async function executeGraph({ store, event, handlers, now = () => Date.now(), leaseMs = 300000, jobContext }) {
+  if (!event.id || !event.userId) throw new Error('Workflow owner and event required');
+  const token = randomUUID();
+  const fingerprint = e => createHash('sha256').update(JSON.stringify([e.id,e.userId,e.bodyText,e.snippet,e.from,e.fromName,e.subject,e.participants])).digest('hex');
+  const inputHash = fingerprint(event);
+  const checkJob = async tx => {
+    if (!jobContext) return;
+    const job = await tx.get('jobs',jobContext.id);
+    if (!job || job.userId!==event.userId || job.status!=='running' || job.claimId!==jobContext.claimId || Date.parse(job.leaseUntil)<=now()) throw new WorkflowFenced('Workflow queue claim expired');
+  };
+  const run = await store.mutate(async tx => {
+    await checkJob(tx);
+    const storedEvent = await tx.get('events', event.id);
+    if (!storedEvent || storedEvent.userId !== event.userId || fingerprint(storedEvent)!==inputHash) throw new Error('Workflow event owner mismatch');
+    let r = (await tx.findBy('runs', { eventId: event.id, userId: event.userId }))[0];
+    if (r && !r.workflow) return r; // Never rewrite legacy history.
+    if (r && r.workflow.version !== GRAPH_VERSION) throw new Error('Unsupported workflow version');
+    if (r && r.workflow.inputHash!==inputHash) throw new Error('Workflow source changed; manual review required');
+    if (r && terminal(r)) return r;
+    if (r?.workflow.claim && r.workflow.leaseUntil > now()) throw new WorkflowBusy('Workflow already running');
+    if (!r) r = await tx.insert('runs', { id: 'run-' + randomUUID(), eventId: event.id, userId: event.userId,
+      state: 'extract', steps: [], createdAt: new Date(now()).toISOString(), costTokens: 0,
+      workflow: { version: GRAPH_VERSION, inputHash, outputs: {}, completed: [], attempts: 0 } });
+    if (r.workflow.attempts >= 3) return tx.update('runs', r.id, { state: 'failed', error: 'Workflow retry limit reached' });
+    return tx.update('runs', r.id, { error: null, workflow: { ...r.workflow, claim: token,
+      leaseUntil: now() + leaseMs, attempts: r.workflow.attempts + 1 } });
+  });
+  if (!run.workflow || terminal(run) || run.workflow.claim!==token) return run;
+  const owned = async tx => {
+    await checkJob(tx);
+    const r = await tx.get('runs', run.id);
+    const e = await tx.get('events', event.id);
+    if (!r || r.userId !== event.userId || !e || e.userId !== event.userId ||
+        r.workflow?.claim !== token || r.workflow.leaseUntil <= now() || fingerprint(e)!==inputHash || terminal(r)) throw new WorkflowFenced('Workflow claim no longer valid');
+    return r;
+  };
+  try {
+    for (const node of GRAPH) {
+      const r = await store.mutate(async tx => {
+        const r = await owned(tx);
+        return tx.update('runs', r.id, { workflow: { ...r.workflow, leaseUntil: now() + leaseMs } });
+      });
+      if (r.workflow.completed.includes(node.id)) {
+        if (!handlers[node.id]?.validate(r.workflow.outputs[node.id])) throw new Error('Invalid saved workflow output');
+        continue;
+      }
+      if (node.needs.some(id => !r.workflow.completed.includes(id))) throw new Error('Workflow dependency missing');
+      const handler = handlers[node.id];
+      if (!handler?.run || !handler.validate) throw new Error('Workflow handler missing');
+      const result = await handler.run(structuredClone(r.workflow.outputs));
+      if (!handler.validate(result) || Buffer.byteLength(JSON.stringify(result)) > 48000) throw new Error('Invalid workflow output');
+      const updated = await store.mutate(async tx => {
+        const current = await owned(tx);
+        // Local effects and checkpoint share one transaction in PostgreSQL.
+        const effect = handler.commit ? await handler.commit(tx, result, current) : {};
+        const patch = effect || {};
+        const complete = [...current.workflow.completed, node.id];
+        const done = patch.state && ['done','blocked','approval_pending'].includes(patch.state);
+        const next = await tx.update('runs', run.id, { ...patch,
+          state: patch.state || node.id, steps: [...current.steps, { name: node.id, at: new Date(now()).toISOString(), ok: true }],
+          workflow: { ...current.workflow, outputs: { ...current.workflow.outputs, [node.id]: result }, completed: complete,
+            claim: done ? null : token, leaseUntil: done ? null : now() + leaseMs } });
+        await new AuditLog(tx)._append(event.userId, 'workflow.checkpoint', { runId: run.id, step: node.id, version: GRAPH_VERSION });
+        return next;
+      });
+      if (terminal(updated)) return updated;
+    }
+    throw new Error('Workflow missing terminal state');
+  } catch (err) {
+    if (err instanceof WorkflowFenced) throw err;
+    await store.mutate(async tx => {
+      const r = await tx.get('runs', run.id);
+      if (r?.workflow?.claim === token) await tx.update('runs', r.id, { state: 'failed', error: 'Workflow processing failed',
+        workflow: { ...r.workflow, claim: null, leaseUntil: null } });
+    });
+    throw err;
+  }
+}
+export async function cancelWorkflows(store, userId) {
+  return store.mutate(async tx => {
+    for (const r of await tx.findBy('runs', { userId })) if (r.workflow && !terminal(r))
+      await tx.update('runs', r.id, { state: 'cancelled', workflow: { ...r.workflow, claim: null, leaseUntil: null } });
+  });
+}

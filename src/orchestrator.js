@@ -7,6 +7,7 @@
 //   -> approval card or auto execution with undo window
 // Every step is recorded on the run document so a restart can resume.
 
+import { runReadOnlyGraph } from './workflowPipeline.js';
 import { randomId } from './config.js';
 import { AuditLog } from './audit.js';
 import { extractStructured } from './reader.js';
@@ -20,7 +21,12 @@ export async function getBusyRanges(services, event) {
   return [];
 }
 
-export async function runEvent({ store, audit, config, services, event }) {
+export async function runEvent({ store, audit, config, services, event, jobContext }) {
+  const existing = (await store.findBy('runs', {eventId:event.id,userId:event.userId}))[0];
+  if (existing?.workflow || (config.enableWorkflowGraph && !existing)) {
+    if (!config.enableWorkflowGraph) throw new Error('Workflow graph is paused by feature flag');
+    return runReadOnlyGraph({store,config,services,event,jobContext});
+  }
   const [run, created] = await store.insertOnce('runs', { eventId: event.id, userId: event.userId }, {
     id: randomId('run-'),
     eventId: event.id,
@@ -236,6 +242,10 @@ export async function resumeRuns({ store, audit, config, services }) {
   for (const run of stuck) {
     const event = await store.get('events', run.eventId);
     if (!event) {await store.update('runs', run.id, { state: 'failed', error: 'event missing on resume' });continue;}
+    if (run.workflow) {
+      if (config.enableWorkflowGraph) await runEvent({store,audit,config,services,event});
+      continue;
+    }
     await store.remove('runs', (r) => r.id === run.id);
     await audit.append(run.userId, 'run.resumed', { runId: run.id });
     await runEvent({ store, audit, config, services, event });

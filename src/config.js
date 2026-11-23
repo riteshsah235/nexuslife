@@ -16,6 +16,7 @@ export function loadConfig(env = process.env) {
   const sendEnabled = bool(env.SEND_ENABLED, false);
   return {
     port,
+    revision: /^[0-9a-f]{40}$/.test(env.RENDER_GIT_COMMIT || '') ? env.RENDER_GIT_COMMIT : null,
     baseUrl: env.BASE_URL || env.RENDER_EXTERNAL_URL || `http://localhost:${port}`,
     sessionSecret: env.SESSION_SECRET || '',
     masterKey: env.MASTER_KEY || '',
@@ -31,6 +32,7 @@ export function loadConfig(env = process.env) {
     firebaseProjectId: env.FIREBASE_PROJECT_ID || '',
     firebaseApiKey: env.FIREBASE_API_KEY || '',
     emailAuthEnabled: bool(env.EMAIL_AUTH_ENABLED, false) && Boolean(env.FIREBASE_PROJECT_ID && env.FIREBASE_API_KEY),
+    enableWorkflowGraph: bool(env.ENABLE_WORKFLOW_GRAPH, false),
     enableDrafts: bool(env.ENABLE_DRAFTS, false),
     userTimezone: env.USER_TIMEZONE || 'UTC',
     enableCalendar: bool(env.ENABLE_CALENDAR, false),

@@ -233,7 +233,7 @@ function route(method, pattern, handler) {
   routes.push({ method, rx, keys, handler });
 }
 
-route('GET', '/health', (req, res) => json(res, 200, { ok: true, mode: config.mode() }));
+route('GET', '/health', (req, res) => json(res, 200, { ok: true, mode: config.mode(), revision: config.revision }));
 
 route('GET', '/api/status', async (req, res) => {
   const userId = await currentUser(req);
@@ -256,6 +256,8 @@ route('GET', '/api/status', async (req, res) => {
     llmProvider: userId && (await processing.settings(userId)).aiEnabled && inferenceReady(config) ? 'groq' : 'heuristic',
     inferenceAvailable: inferenceReady(config),
     backgroundMode: 'awake-only',
+    workflowGraph: {enabled:config.enableWorkflowGraph,version:1,readOnly:true},
+    revision:config.revision,
     undoWindowMinutes: config.undoWindowMinutes,
     audit: userId ? { count: (await store.findBy('audit', { userId })).length } : null,
     warnings: [
@@ -518,7 +520,7 @@ route('GET', '/api/runs', async (req, res) => {
   const session = await requireSession(req, res);if (!session) return;
   const runs = (await store.findBy('runs', { userId: session.userId })).
   sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  json(res, 200, { runs });
+  json(res, 200, { runs: runs.map(({workflow,...r}) => ({...r,...(workflow ? {workflow:{version:workflow.version,completed:workflow.completed,attempts:workflow.attempts}} : {})})) });
 });
 
 route('GET', '/api/tasks', async (req, res) => {
@@ -794,7 +796,7 @@ route('POST', '/api/killswitch', async (req, res) => {
     try { providerRevoked = await oauth.revokeToken(box.decrypt(dek, conn.encRefreshToken)); } catch { providerRevoked = false; }
   }
   await processing.save(userId, { autoSync: false, aiEnabled: false });
-  await processing.queue.cancel(userId);
+  await processing.cancel(userId);
   await store.remove('connections', (c) => c.userId === userId);
   await store.remove('actions', (a) => a.userId === userId && a.status === 'queued');
   await store.remove('oauthStates', state => state.userId === userId);
