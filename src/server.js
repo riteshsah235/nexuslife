@@ -27,6 +27,7 @@ import { inferenceReady } from './llm/provider.js';
 import { extractStructured, setLocalTimezone } from './reader.js';
 import { parseIcsBusy, MAX_ICS_CHARS } from './ics.js';
 import { draftReply } from './drafter.js';
+import {messageChecklist} from './messageChecklist.js';
 import { searchKnowledge } from './knowledge.js';
 import { triageInbox } from './triage.js';
 import { deriveTasks, briefAvailability, buildBrief } from './tasks.js';
@@ -549,6 +550,13 @@ route('GET', '/api/source/:id', async (req,res) => {
   const event = await store.get('events',req.params.id);
   if (!event || event.userId !== session.userId) return json(res,404,{error:'not found'});
   json(res,200,{subject:event.subject,from:event.from,date:event.date,demo:Boolean(event.demo),body:event.bodyText || event.snippet || '',note:'Saved snapshot from your last sync, not a live booking, verified sender identity or current message state. Attachments are not opened here.'});
+});
+
+route('GET','/api/source/:id/checklist',async(req,res)=>{
+ const session=await requireSession(req,res);if(!session)return;
+ const event=await store.get('events',req.params.id);
+ if(!event||event.userId!==session.userId)return json(res,404,{error:'not found'});
+ json(res,200,messageChecklist(event));
 });
 
 route('GET', '/api/ledger', async (req, res) => {

@@ -38,6 +38,10 @@ test('saved source snapshots are owner scoped',async()=>{
  const yes=await req('/api/source/event-alice','alice');assert.equal(yes.status,200);assert.equal((await yes.json()).body,'private body');
  assert.equal((await req('/api/source/event-bob','alice')).status,404);assert.equal((await req('/api/source/event-alice')).status,401);
 });
+test('source checklist endpoint is authenticated and owner scoped',async()=>{
+ assert.equal((await req('/api/source/event-alice/checklist')).status,401);assert.equal((await req('/api/source/event-bob/checklist','alice')).status,404);
+ const r=await req('/api/source/event-alice/checklist','alice');assert.equal(r.status,200);const d=await r.json();assert.equal(d.sourceId,'event-alice');assert.equal(d.items.length,0);assert.match(d.note,/unconfirmed/);
+});
 test('memory editing is authenticated, encrypted and owner scoped',async()=>{
  assert.equal((await req('/api/memories/mem-alice',null,{method:'PUT',body:'{"text":"updated"}'})).status,401);
  assert.equal((await req('/api/memories/mem-bob','alice',{method:'PUT',body:'{"text":"updated"}'})).status,404);
