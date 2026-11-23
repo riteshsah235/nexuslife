@@ -39,7 +39,7 @@ test('quarantined mail never becomes a task and is counted', () => {
 
 test('no deadline is ever invented: missing or invalid dates stay null', () => {
   const noDate = event('e3', { extraction: { summary: 's', request: 'Can you review this?', requestedAction: 'review', deadline: null, injectionSuspected: false } });
-  const badDate = event('e4', { extraction: { summary: 's', request: 'r', requestedAction: 'review', deadline: 'not-a-date', injectionSuspected: false } });
+  const badDate = event('e4', { extraction: { summary: 's', request: 'Please check the attached draft', requestedAction: 'review', deadline: 'not-a-date', injectionSuspected: false } });
   const { tasks } = deriveTasks([noDate, badDate], [], [], NOW);
   assert.equal(tasks.length, 2);
   for (const t of tasks) { assert.equal(t.deadline, null); assert.equal(t.deadlineUnconfirmed, false); }
@@ -49,6 +49,64 @@ test('a parsed deadline is always marked unconfirmed', () => {
   const { tasks } = deriveTasks([event('e1')], [], [], NOW);
   assert.equal(tasks[0].deadline, '2026-11-25T09:00:00.000Z');
   assert.equal(tasks[0].deadlineUnconfirmed, true);
+});
+
+test('informational security notifications make no task', () => {
+  const signin = event('n1', {
+    subject: 'Security alert',
+    extraction: {
+      summary: 'We noticed a new sign-in to your Google Account on a Linux device.',
+      request: 'If this was you, you don\'t need to do anything.',
+      requestedAction: 'review', deadline: null, injectionSuspected: false
+    }
+  });
+  assert.equal(deriveTasks([signin], [], [], NOW).tasks.length, 0);
+});
+
+test('automated delivery-failure notices make no task', () => {
+  const bounce = event('n2', {
+    subject: 'Delivery Status Notification (Failure)',
+    fromName: 'Mail Delivery Subsystem',
+    extraction: {
+      summary: 'There was a problem delivering your message. DNS Error.',
+      request: 'Gmail will retry for 19 more hours.',
+      requestedAction: 'review', deadline: null, injectionSuspected: false
+    }
+  });
+  assert.equal(deriveTasks([bounce], [], [], NOW).tasks.length, 0);
+});
+
+test('newsletters without an ask make no task', () => {
+  const news = event('n3', {
+    subject: 'This week in tech',
+    extraction: {
+      summary: 'California kicked Waymo off the freeway',
+      request: 'GTA VI just had gaming\'s biggest launch ever',
+      requestedAction: 'review', deadline: null, injectionSuspected: false
+    }
+  });
+  assert.equal(deriveTasks([news], [], [], NOW).tasks.length, 0);
+});
+
+test('actionable alerts are preserved: direct verify/confirm asks become tasks', () => {
+  const verify = event('n4', {
+    subject: 'Confirm your account',
+    extraction: {
+      summary: 'Welcome. Confirm this sign-in was you to keep your account secure.',
+      request: 'Please confirm this sign-in was you',
+      requestedAction: 'review', deadline: null, injectionSuspected: false
+    }
+  });
+  const { tasks } = deriveTasks([verify], [], [], NOW);
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0].requestedAction, 'review');
+});
+
+test('plain asks without extractor intent still become tasks', () => {
+  const ask = event('n5', {
+    extraction: { summary: 's', request: 'Can you review the attached contract?', requestedAction: 'review', deadline: null, injectionSuspected: false }
+  });
+  assert.equal(deriveTasks([ask], [], [], NOW).tasks.length, 1);
 });
 
 test('extractor provenance is carried from the run record', () => {
@@ -61,7 +119,7 @@ test('extractor provenance is carried from the run record', () => {
 
 test('task states apply and open tasks sort by deadline with dateless last', () => {
   const dated = event('e1');
-  const dateless = event('e5', { extraction: { summary: 's', request: 'no date here', requestedAction: 'review', deadline: null, injectionSuspected: false } });
+  const dateless = event('e5', { extraction: { summary: 's', request: 'Please check this when free', requestedAction: 'review', deadline: null, injectionSuspected: false } });
   const states = [{ taskId: 'task-e5', userId: 'u1', state: 'done', updatedAt: '2026-11-23T01:00:00Z' }];
   const { tasks, openCount } = deriveTasks([dateless, dated], states, [], NOW);
   assert.equal(openCount, 1);

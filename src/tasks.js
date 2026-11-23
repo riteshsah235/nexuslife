@@ -3,10 +3,37 @@
 // extracted line as a confirmed commitment. Deadlines come from message
 // text and stay labelled as unconfirmed until the user checks the source.
 
-const ACTIONABLE = ['reply', 'schedule', 'review'];
+// Relevance gate. A task is a thing the sender asked the user to do, not
+// any message excerpt. Signals are content-based, never a sender blocklist:
+//
+// - reply/schedule intent from the extractor, or a deadline found in text,
+//   keeps the message (deadlines stay labelled unconfirmed).
+// - Otherwise the message text must carry a direct ask (confirm, submit,
+//   pay, review the attached, ...). Purely informational mail, newsletters
+//   and FYI alerts with \"no action needed\" phrasing make no task.
+// - Actionable alerts survive: a verify/confirm/reset request is a direct
+//   ask and passes, even from an automated sender. A conditional security
+//   notice (\"if this was you, no action needed\") does not.
+const DIRECT_ASK = /\b(reply|respond|rsvp|let me know|get back to|confirm|submit|send (the|your|me|us)|sign|complete|fill (in|out)|register|pay|payment|invoice|approve|verify|reset|unlock|book|schedule|upload|action required|please (see|find|check|review|confirm|complete|fill)|(can|could|would) you)\b/i;
+const NO_ACTION_NEEDED = /no action (is )?(required|needed|necessary)|don'?t need to do anything|no further action|for your (information|records)|\bfyi\b/i;
+// Subjects of automated FYI notices; only demote when the text itself
+// confirms there is nothing to do, so a real ask under the same subject
+// (e.g. \"Security alert: confirm this was you\") still becomes a task.
+const FYI_NOTICE_SUBJECT = /security alert|new sign-?in|sign-?in (attempt|notification)|login alert|password (was )?changed|delivery status notification|undeliver(ed|able)|out of office|auto(matic)?[- ]?(reply|response)/i;
 
-// A task exists for a processed message whose extraction carries a request,
-// a deadline, or an actionable intent. Quarantined (injection-suspected)
+function isActionableEvent(event, ex, request, summary) {
+  if (ex.requestedAction === 'reply' || ex.requestedAction === 'schedule') return true;
+  if (ex.deadline && Number.isFinite(Date.parse(ex.deadline))) return true;
+  const subject = typeof event.subject === 'string' ? event.subject : '';
+  const text = [subject, request, summary].filter(Boolean).join(' ');
+  if (!text.trim()) return false;
+  if (FYI_NOTICE_SUBJECT.test(subject) && NO_ACTION_NEEDED.test(text)) return false;
+  if (NO_ACTION_NEEDED.test(text) && !DIRECT_ASK.test(text)) return false;
+  return DIRECT_ASK.test(text);
+}
+
+// A task exists for a processed message whose extraction establishes an
+// actual action item (see the gate above). Quarantined (injection-suspected)
 // messages never produce tasks: their text is untrusted by definition.
 export function deriveTasks(events, taskStates, runs = [], now = new Date()) {
   const stateByTask = new Map((taskStates || []).map((s) => [s.taskId, s]));
@@ -23,7 +50,7 @@ export function deriveTasks(events, taskStates, runs = [], now = new Date()) {
     if (ex.injectionSuspected) { quarantined += 1; continue; }
     const request = typeof ex.request === 'string' ? ex.request.trim() : '';
     const summary = typeof ex.summary === 'string' ? ex.summary.trim() : '';
-    if (!request && !ex.deadline && !ACTIONABLE.includes(ex.requestedAction)) continue;
+    if (!isActionableEvent(event, ex, request, summary)) continue;
     const id = `task-${event.id}`;
     const stateDoc = stateByTask.get(id);
     const deadline = ex.deadline && Number.isFinite(Date.parse(ex.deadline)) ? new Date(ex.deadline).toISOString() : null;
