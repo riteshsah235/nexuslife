@@ -1,5 +1,5 @@
 // Workspace portability and removal. Credentials are never part of an export.
-export const WORKSPACE_COLLECTIONS = ['connections','events','runs','approvals','actions','memories','delegations','processing','jobs','calendar','taskStates','packSettings','sessions','oauthStates','budgets','attachmentReviews','networkMetrics','contextRecords','passkeys','passkeyChallenges'];
+export const WORKSPACE_COLLECTIONS = ['connections','events','runs','approvals','actions','memories','delegations','processing','jobs','calendar','taskStates','packSettings','sessions','oauthStates','budgets','attachmentReviews','networkMetrics','contextRecords','passkeys','passkeyChallenges','ledgerSnapshots'];
 const EXPORT_COLLECTIONS = WORKSPACE_COLLECTIONS.filter(n => !['connections','sessions','oauthStates','passkeys','passkeyChallenges'].includes(n));
 export async function exportWorkspace({ store, userId, box }) {
   const user = await store.get('users', userId);
@@ -7,6 +7,7 @@ export async function exportWorkspace({ store, userId, box }) {
   const data = {};
   for (const name of EXPORT_COLLECTIONS) {
     data[name] = await store.findBy(name, { userId });
+    if(name==='ledgerSnapshots')data[name]=data[name].map(({encSnapshot,...r})=>({...r,snapshot:JSON.parse(box.decrypt(dek,encSnapshot))}));
     if(name==='contextRecords')data[name]=data[name].map(({encRecord,...r})=>({...r,record:JSON.parse(box.decrypt(dek,encRecord))}));
     if(name==='attachmentReviews')data[name]=data[name].map(({encReview,...r})=>({...r,review:JSON.parse(box.decrypt(dek,encReview))}));
     if (name === 'memories') data[name] = data[name].map(({encText,...m}) => ({...m,text: dek ? box.decrypt(dek,encText) : encText}));

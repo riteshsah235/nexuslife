@@ -230,3 +230,15 @@ Local Chrome virtual-authenticator enrollment, cryptographic sign-in and removal
 passed with synthetic identity. This is not a real-device compatibility/recovery
 study or independent authentication security review. No real owner enrolled.
 Official implementation reference: https://simplewebauthn.dev/docs/packages/server
+
+Encrypted Ledger evidence snapshots: explicit owner save/replace/delete of up to
+100 payment-evidence snapshots, one per saved source message. Whole derived entry
+and captured-source digest are workspace-DEK encrypted; audit has snapshot ID
+only. Read compares against current saved message (matches/changed/unavailable),
+never claims fresh Gmail state. Dates refresh on open, no push alerts. Amounts
+remain unconfirmed text, never transactions, totals, paid/unpaid state or payment
+authority. Corrupt, cross-owner and newly quarantined sources are held back.
+Owner export/removal and staged encryption inventory include the collection.
+No automatic backfill or real user snapshot creation during development.
+This supplies a user-saved encrypted evidence ledger, not bank reconciliation,
+complete finance parsing or confirmed due-date notifications.

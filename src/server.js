@@ -638,6 +638,32 @@ route('GET', '/api/ledger', async (req, res) => {
   json(res, 200, { ...result, note: 'Read from messages you already synced. An amount here is text found in a message, not a verified transaction. No totals: synced mail is not a complete record of spending.' });
 });
 
+route('GET','/api/ledger/snapshots',async(req,res)=>{
+ const session=await requireSession(req,res);if(!session)return;
+ const {readLedgerSnapshots}=await import('./ledgerSnapshots.js');const hasRows=(await store.findBy('ledgerSnapshots',{userId:session.userId})).length>0;
+ json(res,200,await readLedgerSnapshots({store,userId:session.userId,box,dek:hasRows?await userDek(session.userId):null,timezone:config.userTimezone}));
+});
+route('POST','/api/ledger/snapshots',async(req,res)=>{
+ const session=await requireSession(req,res);if(!session)return;
+ if(config.mode()!=='live'||session.userId===DEMO_USER)return json(res,403,{error:'Saving private Ledger snapshots is disabled in sample mode'});
+ const body=await readBody(req).catch(()=>null);if(typeof body?.eventId!=='string'||body.eventId.length>200)return json(res,400,{error:'Choose a saved source message'});
+ const dek=await userDek(session.userId);if(!dek)return json(res,409,{error:'Workspace encryption key unavailable'});
+ const {ledgerSnapshot}=await import('./ledgerSnapshots.js');
+ const result=await store.mutate(async tx=>{
+  const event=await tx.get('events',body.eventId);if(!event||event.userId!==session.userId)return{error:'Saved source unavailable',status:404};
+  let snapshot;try{snapshot=ledgerSnapshot(event,{timezone:config.userTimezone});}catch{return{error:'This saved source has no supported payment evidence or was held back',status:400};}
+  const rows=await tx.findBy('ledgerSnapshots',{userId:session.userId}),previous=rows.find(r=>r.eventId===event.id);
+  if(!previous&&rows.length>=100)return{error:'Limit of 100 saved snapshots reached. Delete one first.',status:409};
+  const id=previous?.id||randomId('ledger-');const doc={id,userId:session.userId,eventId:event.id,encSnapshot:box.encrypt(dek,JSON.stringify(snapshot)),updatedAt:new Date().toISOString()};
+  if(previous)await tx.update('ledgerSnapshots',id,doc);else await tx.insert('ledgerSnapshots',doc);
+  await new AuditLog(tx)._append(session.userId,previous?'ledger.snapshot.replaced':'ledger.snapshot.saved',{snapshotId:id});return{id};
+ });json(res,result.status||200,result.error?{error:result.error}:{ok:true,id:result.id});
+});
+route('DELETE','/api/ledger/snapshots/:id',async(req,res)=>{
+ const session=await requireSession(req,res);if(!session)return;
+ const ok=await store.mutate(async tx=>{const row=await tx.get('ledgerSnapshots',req.params.id);if(!row||row.userId!==session.userId)return false;await tx.remove('ledgerSnapshots',r=>r.id===row.id&&r.userId===session.userId);await new AuditLog(tx)._append(session.userId,'ledger.snapshot.deleted',{snapshotId:row.id});return true;});json(res,ok?200:404,{ok});
+});
+
 route('POST', '/api/packs/prepare', async(req,res)=>{
   const session=await requireSession(req,res);if(!session)return;
   if(session.userId===DEMO_USER)return json(res,403,{error:'Private manual input is disabled in sample mode'});
