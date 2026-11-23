@@ -86,3 +86,10 @@ inserted into a collection after its cursor has completed are outside that pass.
 The caller must check all protected rows after completion before claiming that
 migration finished. Crash-resume tests establish checkpoint behavior, not a
 production backup, maintenance or independent acceptance procedure.
+
+A separate retained-audit prototype now exists in `retainedAuditStore.js` (see
+`audit-encryption-stage.md`). It remains independent and disconnected too. The
+content and retained-audit wrappers have not been composed or integrated with
+the server; their individual tests do not establish combined adapter/transaction
+compatibility. A future unified integration must preserve PgStore transaction
+identity, exact replacement, bounded scanning and both key domains together.

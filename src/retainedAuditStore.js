@@ -36,9 +36,9 @@ export class RetainedAuditStore{
  async findBy(name,match){if(name!=='audit')return this.raw.findBy(name,match);const route=Object.fromEntries(Object.entries(match).filter(([k])=>ROUTE.includes(k)));return(await Promise.all((await this.raw.findBy(name,route)).map(d=>this.decode(d)))).filter(d=>Object.entries(match).every(([k,v])=>d[k]===v));}
  async find(name,predicate){return(await this.all(name)).filter(predicate);}
  async findOne(name,predicate){return(await this.all(name)).find(predicate)||null;}
- async insert(name,doc){if(name!=='audit')return this.raw.insert(name,doc);if(!this.raw.inTransaction)throw Error('Audit transaction required');await this.raw.insert(name,await this.encode(doc));return doc;}
+ async insert(name,doc){if(name==='auditKeys')throw Error('Retained audit key insert requires separate key workflow');if(name!=='audit')return this.raw.insert(name,doc);if(!this.raw.inTransaction)throw Error('Audit transaction required');await this.raw.insert(name,await this.encode(doc));return doc;}
  async mutate(work){return this.raw.mutate(tx=>work(new RetainedAuditStore(tx,this.box,{writeEncrypted:this.writeEncrypted})));}
- async update(name,id,patch){if(name==='audit')throw Error('Audit is append-only');return this.raw.update(name,id,patch);}
+ async update(name,id,patch){if(name==='audit')throw Error('Audit is append-only');if(name==='auditKeys')throw Error('Retained audit key update requires separate rotation workflow');return this.raw.update(name,id,patch);}
  async remove(name,predicate){if(name==='audit'||name==='auditKeys')throw Error('Retained audit removal requires separate retention workflow');return this.raw.remove(name,predicate);}
  async upsertBy(name,match,doc){if(name==='audit'||name==='auditKeys')throw Error('Retained audit upsert denied');return this.raw.upsertBy(name,match,doc);}
  async insertOnce(name,match,doc){if(name==='audit'||name==='auditKeys')throw Error('Retained audit insertOnce denied');return this.raw.insertOnce(name,match,doc);}
