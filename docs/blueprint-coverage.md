@@ -257,3 +257,15 @@ with an explicit year. Every span keeps exact source offsets. Labels are unconfi
 nearby wording, never a selected payable total; source conflicts remain separate.
 Ambiguous numeric dates, missing years, relative dates, recurring schedule inference,
 overprecision and embedded currency-code substrings are not guessed or clipped.
+
+V3 bounded adaptive read-only DAG is implemented behind default-off
+ENABLE_ADAPTIVE_WORKFLOW. After validated quarantine extraction, trusted rules
+persist the selected node/dependency set: source-only terminates, reply-review
+omits Calendar, scheduling includes Calendar and downstream fresh verification.
+Checklist is a dependency for reply review. Checkpoint ownership/source/queue
+fencing, three-attempt bound, transaction/audit and prior-version preservation
+apply. Saved nodes and plan are recomputed/validated on resume before provider
+work. No model-selected tool, arbitrary DAG, external effect or replan loop.
+PostgreSQL reopen acceptance is synthetic, not a production crash drill. This
+extends branch hints into actual persisted adaptive dependency execution, not
+an open-ended LLM planner. Default-off until hosted acceptance and activation.

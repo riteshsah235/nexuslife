@@ -326,3 +326,8 @@ Run `node eval/workflowLoad.mjs --parallel` for the isolated v2 synthetic path.
 Both graph versions have embedded PostgreSQL crash/reopen, fencing, cancellation
 and rollback tests. These do not certify production security, model accuracy,
 independent beta acceptance or external retention/compliance.
+
+Optional v3 bounded adaptive read-only dependency execution is implemented behind
+`ENABLE_ADAPTIVE_WORKFLOW=false`. New runs persist a trusted node/dependency set
+after validated extraction; no model-selected tools or open-ended replanning.
+Existing v1/v2 histories stay pinned. Still default-off pending hosted acceptance.

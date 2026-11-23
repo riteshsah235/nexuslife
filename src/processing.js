@@ -12,7 +12,7 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
     if(job.kind!=='event')return true;
     const run=(await tx.findBy('runs',{userId:job.userId,eventId:job.payload?.eventId}))[0];
     if(!run?.workflow||['done','blocked','approval_pending','cancelled'].includes(run.state))return true;
-    return Boolean(config.enableWorkflowGraph&&(run.workflow.version!==2||config.enableParallelWorkflow));
+    return Boolean(config.enableWorkflowGraph&&(run.workflow.version!==2||config.enableParallelWorkflow)&&(run.workflow.version!==3||config.enableAdaptiveWorkflow));
   }, handlers: {
     sync: async job => {
       const connection = (await store.findBy('connections', { userId: job.userId, status: 'active' }))[0];

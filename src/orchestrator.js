@@ -27,7 +27,8 @@ export async function runEvent({ store, audit, config, services, event, jobConte
   const existing = (await store.findBy('runs', {eventId:event.id,userId:event.userId}))[0];
   if (existing?.workflow || (config.enableWorkflowGraph && !existing)) {
     if (!config.enableWorkflowGraph) throw new Error('Workflow graph is paused by feature flag');
-    const version=existing?.workflow?.version || (config.enableParallelWorkflow?2:1);
+    const version=existing?.workflow?.version || (config.enableAdaptiveWorkflow?3:config.enableParallelWorkflow?2:1);
+    if(version===3&&!config.enableAdaptiveWorkflow)throw Error('Workflow v3 is paused by feature flag');
     if(version===2&&!config.enableParallelWorkflow)throw Error('Workflow v2 is paused by feature flag');
     return runReadOnlyGraph({store,config,services,event,jobContext,version});
   }

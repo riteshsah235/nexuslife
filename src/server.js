@@ -266,7 +266,7 @@ route('GET', '/api/status', async (req, res) => {
     llmProvider: userId && (await processing.settings(userId)).aiEnabled && inferenceReady(config) ? 'groq' : 'heuristic',
     inferenceAvailable: inferenceReady(config),
     backgroundMode: 'awake-only',
-    workflowGraph: {enabled:config.enableWorkflowGraph,version:config.enableParallelWorkflow?2:1,parallelEnabled:config.enableParallelWorkflow,readOnly:true},
+    workflowGraph: {enabled:config.enableWorkflowGraph,version:config.enableAdaptiveWorkflow?3:config.enableParallelWorkflow?2:1,adaptiveEnabled:config.enableAdaptiveWorkflow,parallelEnabled:config.enableParallelWorkflow,readOnly:true},
     revision:config.revision,
     undoWindowMinutes: config.undoWindowMinutes,
     audit: userId ? { count: (await store.findBy('audit', { userId })).length } : null,
@@ -577,7 +577,7 @@ route('GET', '/api/runs', async (req, res) => {
   sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const telemetry=await workflowInferenceStatus(store,session.userId,runs.map(r=>r.id));
   const serviceTelemetry=await workflowServiceStatus(store,session.userId,runs.map(r=>r.id));
-  json(res, 200, { runs: runs.map(({workflow,...r}) => ({...r,inference:telemetry[r.id],services:serviceTelemetry[r.id],...(workflow ? {workflow:{version:workflow.version,completed:workflow.completed,attempts:workflow.attempts}} : {})})) });
+  json(res, 200, { runs: runs.map(({workflow,...r}) => ({...r,inference:telemetry[r.id],services:serviceTelemetry[r.id],...(workflow ? {workflow:{version:workflow.version,completed:workflow.completed,attempts:workflow.attempts,...(workflow.version===3?{plan:workflow.plan,nodes:workflow.nodes}:{})}} : {})})) });
 });
 
 route('GET', '/api/triage', async (req,res) => {

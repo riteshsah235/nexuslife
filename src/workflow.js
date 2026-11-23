@@ -1,5 +1,7 @@
 // Bounded workflow checkpoints. Graph definitions and handlers are trusted code,
 // never message/model output. Outputs stay private alongside existing run data.
+import{isDeepStrictEqual}from'node:util';
+import{adaptiveNodes}from'./adaptiveGraph.js';
 import {withInferenceContext} from './inferenceContext.js';
 import { createHash, randomUUID } from 'node:crypto';
 import {runParallelStage} from './parallelStage.js';
@@ -17,8 +19,9 @@ export const terminal = r => ['done','blocked','approval_pending','cancelled'].i
 export class WorkflowBusy extends Error {}
 export class WorkflowFenced extends Error {}
 export async function executeGraph({ store, event, handlers, now = () => Date.now(), leaseMs = 300000, jobContext, version=1 }) {
-  if(![1,2].includes(version))throw Error('Unsupported workflow version');
-  const nodes=version===2?GRAPH_V2:GRAPH;
+  if(![1,2,3].includes(version))throw Error('Unsupported workflow version');
+  let nodes=version===2?GRAPH_V2:GRAPH;
+  const selectNodes=outputs=>version===3&&outputs.extract?adaptiveNodes(outputs.extract.extraction):null;
   if (!event.id || !event.userId) throw new Error('Workflow owner and event required');
   const token = randomUUID();
   const fingerprint = e => createHash('sha256').update(JSON.stringify([e.id,e.userId,e.bodyText,e.snippet,e.from,e.fromName,e.subject,e.participants])).digest('hex');
@@ -66,10 +69,12 @@ export async function executeGraph({ store, event, handlers, now = () => Date.no
         const effect = handler.commit ? await handler.commit(tx, result, current) : {};
         const patch = effect || {};
         const complete = [...current.workflow.completed, node.id];
+        const selected=version===3&&node.id==='extract'?selectNodes({extract:result}):null;
+        if(selected&&selected.nodes.length===1&&!patch.state)patch.state='done';
         const done = patch.state && ['done','blocked','approval_pending'].includes(patch.state);
         const next = await tx.update('runs', run.id, { ...patch,
           state: patch.state || node.id, ...(done?{finishedAt:new Date(now()).toISOString(),elapsedMs:Math.max(0,now()-Date.parse(current.createdAt))}:{}), steps: [...current.steps, { name: node.id, at: new Date(now()).toISOString(), ok: true, durationMs:Math.max(0,now()-startedAtMs), ...(handler.metadata ? handler.metadata(result) : {}) }],
-          workflow: { ...current.workflow, outputs: { ...current.workflow.outputs, [node.id]: result }, completed: complete,
+          workflow: { ...current.workflow,...(selected?{plan:selected.plan,nodes:selected.nodes}:{}), outputs: { ...current.workflow.outputs, [node.id]: result }, completed: complete,
             claim: done ? null : token, leaseUntil: done ? null : now() + leaseMs } });
         await new AuditLog(tx)._append(event.userId, 'workflow.checkpoint', { runId: run.id, step: node.id, version });
         return next;
@@ -91,7 +96,14 @@ export async function executeGraph({ store, event, handlers, now = () => Date.no
       }});
       if(terminal(latest))return latest;
     }else{
-    for (const node of GRAPH) {
+    let visited=0;
+    while(visited++<8){
+      const currentRun=await store.get('runs',run.id);
+      if(version===3){const selected=selectNodes(currentRun.workflow.outputs);nodes=selected?.nodes||[{id:'extract',needs:[]}];if(selected&&(!isDeepStrictEqual(currentRun.workflow.nodes,nodes)||!isDeepStrictEqual(currentRun.workflow.plan,selected.plan)))throw Error('Saved adaptive graph mismatch');}
+      if(!Array.isArray(currentRun.workflow.completed)||new Set(currentRun.workflow.completed).size!==currentRun.workflow.completed.length||Object.keys(currentRun.workflow.outputs).length!==currentRun.workflow.completed.length)throw Error('Invalid saved workflow completion set');
+      for(const id of currentRun.workflow.completed){const savedNode=nodes.find(n=>n.id===id);if(!savedNode||!handlers[id]?.validate(currentRun.workflow.outputs[id])||savedNode.needs.some(dep=>!currentRun.workflow.completed.includes(dep)))throw Error('Invalid saved workflow output');}
+      const node=nodes.find(n=>!currentRun.workflow.completed.includes(n.id));
+      if(!node)break;
       const r = await store.mutate(async tx => {
         const r = await owned(tx);
         return tx.update('runs', r.id, { workflow: { ...r.workflow, leaseUntil: now() + leaseMs } });

@@ -27,7 +27,10 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
     if (p.verdict === 'auto') return {...p,verdict:'approval',reasons:['Read-only workflow: review text in this app; no Gmail write']};
     return p;
   };
-  const verify = async o => {
+  const calendarDefault={plan:{calendarRead:false},available:false,complete:false,label:'not required',note:'No calendar node selected by the bounded plan',conflicts:[],freeSlots:[]};
+  const inputs=o=>({...o,calendar:o.calendar||structuredClone(calendarDefault)});
+  const verify = async raw => {
+    const o=inputs(raw);
     const plan=buildReadPlan(o.extract.extraction);
     const calendarRequired=plan.calendarRead||!o.calendar.plan||o.calendar.freeSlots.length>0;
     const current = !calendarRequired?{available:false,complete:false,note:'Calendar not required by this bounded route.'}:services.calendarStatus ? await services.calendarStatus(event) : o.calendar;
@@ -60,7 +63,8 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
       metadata:r=>({ok:r.available,complete:r.complete,skipped:r.plan?.calendarRead===false,plan:r.plan})
     },
     draft:{
-      run:async o=>{
+      run:async raw=>{
+        const o=inputs(raw);
         if(!['reply','schedule','other'].includes(o.extract.extraction.requestedAction)) return {skip:true};
         return draftReply(config,{extraction:o.extract.extraction,conflicts:o.calendar.conflicts,freeSlots:o.calendar.freeSlots,
           calendarDerived:o.calendar.available&&!isDemo,senderEmail:event.from,senderName:event.fromName,subject:event.subject,
@@ -78,13 +82,13 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
       validate:r=>object(r) && verificationValid(r.verification) && policyValid(r.policy),
       commit:async(tx,r,run)=>{
         if(['blocked','none'].includes(r.policy.verdict)) return {state:r.policy.verdict==='none'?'done':'blocked',policy:r.policy};
-        const o=run.workflow.outputs;
+        const o=inputs(run.workflow.outputs);
         const existing=(await tx.findBy('approvals',{runId:run.id}))[0];
         if(existing && existing.userId!==event.userId) throw new Error('Review owner mismatch');
         const card=existing || await tx.insert('approvals',{
           id:randomId('appr-'),runId:run.id,userId:event.userId,status:'pending',actionType:'draft.create',draft:o.draft,
           extractionSummary:{summary:o.extract.extraction.summary,deadline:o.extract.extraction.deadline,requestedAction:o.extract.extraction.requestedAction,injectionSuspected:false},
-          replyQuality:assessReplyQuality({draft:o.draft,extraction:o.extract.extraction,sourceChecklist:version===2?o.checklist:messageChecklist(event)}),verification:r.verification,policy:r.policy,...(version===2?{sourceChecklist:o.checklist}:{}),conflicts:o.calendar.conflicts,freeSlots:o.calendar.freeSlots,
+          replyQuality:assessReplyQuality({draft:o.draft,extraction:o.extract.extraction,sourceChecklist:version>=2?o.checklist:messageChecklist(event)}),verification:r.verification,policy:r.policy,...(version>=2?{sourceChecklist:o.checklist}:{}),conflicts:o.calendar.conflicts,freeSlots:o.calendar.freeSlots,
           sourceEvent:{id:event.id,from:event.from,subject:event.subject,date:event.date,snippet:(event.snippet||'').slice(0,300),demo:!!event.demo},createdAt:new Date(graphNow()).toISOString()
         });
         return {state:'approval_pending',approvalId:card.id};
