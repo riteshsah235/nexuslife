@@ -52,7 +52,7 @@ scope source; implementation substitutions below are explicit.
 - Live: graph-run/stage attribution for AI reservations, provider-reported tokens and
   measured provider request duration, exposed in Activity with daily quota alerts.
   Unknown usage keeps its full reservation. Older records are not backfilled;
-  costs, Calendar timing, cache invalidation and batching remain incomplete.
+  costs, cache invalidation and batching remain incomplete.
 
 ## Latest published attachment capability
 
@@ -66,20 +66,20 @@ scope source; implementation substitutions below are explicit.
 
 ## Source review and Ledger integration
 
-- Live after this batch: Ledger reads raw saved body/subject/snippet rather than trusting generated amounts,
+- Live: Ledger reads raw saved body/subject/snippet rather than trusting generated amounts,
   preserves multiple exact amount spans, explicit ISO due/renewal/expiry dates and
   source-linked date checks on open. No guessed relative dates, transaction totals,
   payment authority, saved finance index or timely notification promise. Underlying
   mail remains unencrypted pending recovery, no separate Ledger copy is saved.
-- Live after this batch: source review plans adapt a bounded review order to matching copied action lines
+- Live: source review plans adapt a bounded review order to matching copied action lines
   and source dates, preserve conflicting dates and ask about missing outcomes/dates.
   No tasks, commitments, dependencies, model-selected tools or execution are created;
   the original adaptive execution planner remains incomplete.
-- Live after this batch: owner-bound saved encrypted PDF pages join Knowledge source briefs, action lines
+- Live: owner-bound saved encrypted PDF pages join Knowledge source briefs, action lines
   and possible milestones with message/page/character proof. Read-only decrypt on
   request, no new Gmail read, model input or vector index.
 
-## Current local verification/tracing work, not yet published
+## Published verification and tracing
 
 - Explicit ISO deadline citations and new body email addresses get real deterministic
   checks; natural-language dates remain unverified rather than always passing.
@@ -110,8 +110,10 @@ scope source; implementation substitutions below are explicit.
 These are remaining original outcomes, not permission blockers:
 
 - Broader note/PDF/mail milestone synthesis beyond bounded excerpts and manual
-  input; encrypted semantic/vector retrieval and context/decision structure.
-- Broader network tracing (including Calendar), cache invalidation and low-priority
+  input; general semantic embeddings/persistent encrypted vector retrieval and
+  automatic context graph. Owner-created encrypted context/decision records and
+  request-local sparse related-source retrieval are live, not general embeddings.
+- Broader network tracing, cache invalidation and low-priority
   batching. Current graph stage timing plus attributed AI usage are partial
   implementations, not financial cost tracing or production latency proof.
 - Explicit adaptive/bounded planning beyond fixed v1/v2 graphs and stronger
