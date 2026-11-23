@@ -211,7 +211,7 @@ function cardHtml(a) {
   if (a.draft?.needsInput) flags.push('<span class="flag warn">Needs your input before use</span>');
   if (a.sourceEvent?.demo) flags.push('<span class="flag info">sample data</span>');
   if (a.extractionSummary?.injectionSuspected) flags.push('<span class="flag bad">injection suspected - treated as data</span>');
-  if (a.extractionSummary?.deadline) flags.push(`<span class="flag warn">deadline ${esc(new Date(a.extractionSummary.deadline).toLocaleDateString())}</span>`);
+  if (a.extractionSummary?.deadline) flags.push(`<span class="flag warn">deadline ${esc(fmtTime(a.extractionSummary.deadline))}</span>`);
   flags.push(v.ok ? '<span class="flag ok">Checks passed</span>' : '<span class="flag warn">unverified</span>');
   const statusFlag = a.status === 'pending' ? '' : `<span class="flag ${a.status === 'rejected' ? 'bad' : ['uncertain', 'executing'].includes(a.status) ? 'warn' : 'ok'}">${esc(a.status)}</span>`;
 
@@ -225,7 +225,7 @@ function cardHtml(a) {
     <div class="meta">${esc(a.sourceEvent?.from || '')} &middot; ${esc(fmtTime(a.sourceEvent?.date))}</div></div></div>
     <div class="flags">${flags.join('')}${statusFlag}</div>
     <dl class="kv">
-      <dt>Summary</dt><dd>${esc(a.extractionSummary?.summary || '')}</dd>
+      <dt>Summary</dt><dd>${esc(plainPreview(a.extractionSummary?.summary || ''))}</dd>
       ${conflicts ? `<dt>Conflict</dt><dd>${conflicts}</dd>` : ''}
       ${slots ? `<dt>Free slots</dt><dd>${slots}</dd>` : ''}
       ${a.draft?.needsInput ? `<dt>Your decision</dt><dd>${esc(a.draft.questionForUser)}</dd>` : ''}
@@ -241,11 +241,11 @@ function cardHtml(a) {
       </div>
     </div>
     ${a.status === 'uncertain' ? '<p class="action-note">The Gmail result was not confirmed. Check Gmail drafts before any further action. Automatic retry is disabled.</p>' : ''}
-    <div class="source"><strong>Source excerpt</strong> (${a.sourceEvent?.demo ? 'sample' : 'inbox'}): ${esc(a.sourceEvent?.snippet || '')}</div>
+    <div class="source"><strong>Source excerpt</strong> (${a.sourceEvent?.demo ? 'sample' : 'inbox'}): ${esc(plainPreview(a.sourceEvent?.snippet || ''))}</div>
     ${a.status === 'pending' ? `<div class="card-actions">
       <button class="ok" data-approve="${a.id}" ${state.status?.mode === 'live' && !state.status.draftsEnabled ? 'disabled' : ''}>${state.status?.mode === 'live' ? (state.status.draftsEnabled ? 'Approve Gmail draft' : 'Gmail drafts not connected') : 'Approve sample draft'} <span>↗</span></button>
       <button class="danger ghost" data-reject="${a.id}">Reject</button>
-    </div><div class="action-note">${state.status?.mode === 'live' ? (state.status.draftsEnabled ? 'Creates a draft in Gmail. Does not send.' : 'In-app reply text only. Gmail draft writing and Calendar are not connected.') : 'Sample only. Recorded in this demo, nothing sent to Gmail.'}</div>` : ''}
+    </div><div class="action-note">${state.status?.mode === 'live' ? (state.status.draftsEnabled ? 'Creates a draft in Gmail. Does not send.' : 'In-app reply text only. Gmail draft writing is not connected. Calendar checks depend on your connected availability source.') : 'Sample only. Recorded in this demo, nothing sent to Gmail.'}</div>` : ''}
   </div>`;
 }
 
@@ -607,6 +607,6 @@ async function loadTriage() {
 $('#knowledge-search-form').addEventListener('submit',async e=>{
  e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;$('#knowledge-status').textContent='Searching saved context...';
  try{const d=await api('/api/knowledge/search',{method:'POST',body:JSON.stringify({query:$('#knowledge-query').value})});$('#knowledge-note').textContent=d.note;$('#knowledge-status').textContent=d.results.length+' match(es). '+d.heldBack+' suspicious message(s) excluded.';
- $('#knowledge-results').innerHTML=d.results.map(r=>`<div class="card"><span class="flag info">${esc(r.kind)}</span><h3>${esc(r.title)}</h3><p class="prewrap">${esc(r.excerpt)}</p>${r.date?`<p class="meta">Saved source date: ${esc(fmtTime(r.date))}</p>`:''}${r.kind==='message'?sourceLink(r.id):'<p class="hint">View or edit this entry in Memory.</p>'}</div>`).join('')||'<div class="empty">No match in the bounded saved context. This does not mean the information does not exist.</div>';
+ $('#knowledge-results').innerHTML=d.results.map(r=>`<div class="card"><span class="flag info">${esc(r.kind)}</span><h3>${esc(r.title)}</h3><p class="prewrap">${esc(plainPreview(r.excerpt))}</p>${r.date?`<p class="meta">Saved source date: ${esc(fmtTime(r.date))}</p>`:''}${r.kind==='message'?sourceLink(r.id):'<p class="hint">View or edit this entry in Memory.</p>'}</div>`).join('')||'<div class="empty">No match in the bounded saved context. This does not mean the information does not exist.</div>';
  }catch(err){$('#knowledge-status').textContent=err.message;}finally{b.disabled=false;}
 });
