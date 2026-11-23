@@ -15,6 +15,8 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 - Server-side ownership checks on account APIs. PostgreSQL queries scope workspace reads by owner and use indexed JSON lookups.
 - Light/dark theme independent of API loading, saved locally, with accessible labels, system preference fallback and responsive account controls.
 - An append-only hash-chained audit record. Each account can see only its own entries. The account view is not a claim that a partial excerpt independently proves the whole chain.
+- A **Tasks** view read from messages the workspace already synced: the request line, an optional date found in the message text, and the source message. A parsed date is labelled **unconfirmed** until the user checks the source; no date is ever invented, and messages held back as suspicious never become tasks. Marking done or dismissed only changes this list. Task states are per-workspace; the shared sample workspace cannot store them.
+- An on-open **Brief** page: pending review cards, extracted dates that are overdue or due within 48 hours, today's busy and free windows when a calendar source is connected, and the last background job. It is generated when the page is opened and shows that timestamp. It is **not** a scheduled morning delivery, and it commits to nothing.
 - Durable PostgreSQL data with verified TLS, bounded connection pool and query timeouts. Existing working Gmail grants are preserved during identity-only login.
 
 **Still disconnected:** Calendar writes, Gmail draft writing, email sending, payments and other integrations. Sending is disabled at startup and there is no mail-send implementation. Reply suggestions stay inside NexusLife. Live Google Calendar free/busy is optional (below) and read-only. Without it, availability is checked only against a calendar file you import, when you provide one. No public Google-audience change or identity merging is included.
@@ -117,6 +119,7 @@ src/store.js          Local synthetic-demo store only
 src/cryptoBox.js      Envelope encryption helpers
 src/audit.js          Hash-chained audit records
 src/orchestrator.js   Policy, extraction, verification and review workflow
+src/tasks.js          Read-only task derivation and on-open briefing, with unconfirmed-date rules
 src/workQueue.js      Durable owner-scoped claims, leases, retries and cancellation
 src/processing.js     Read-only handlers, workspace consent and awake-only scheduling
 src/llm/provider.js   Fixed-endpoint, tool-free Groq requests and redaction
@@ -138,6 +141,9 @@ test/                 Unit, HTTP isolation, OAuth fixture and Postgres tests
 | POST | `/api/processing/:id/retry` | Retry only an owned failed read-only job |
 | POST | `/api/processing/test` | Bounded, fixed synthetic real-AI check; no inbox input |
 | GET | `/api/approvals`, `/api/events`, `/api/runs` | Current user's workspace records |
+| GET | `/api/tasks` | Tasks derived from the current user's synced messages |
+| POST | `/api/tasks/:id/state` | Mark an owned task open, done or dismissed; refused in the shared sample workspace |
+| GET | `/api/brief` | On-open briefing for the current user: pending cards, upcoming extracted dates, availability, last job |
 | POST | `/api/approvals/:id/approve` | Disabled for Gmail writes in this read-only trial |
 | POST | `/api/approvals/:id/reject` | Reject an owned pending card |
 | GET | `/api/audit` | Only current user's most recent 200 audit entries |
@@ -157,7 +163,7 @@ npm audit --omit=dev
 
 Tests cover calendar math, policy decisions, reader/injection examples, draft checks, audit hashing, embedded PostgreSQL persistence/rollback, concurrent action claims, session/logout, unauthenticated API denial, cross-tenant access denial, signed Google identity fixtures, OAuth replay/nonce rejection and preservation of an existing Gmail grant during identity login.
 
-Queue tests include actual PostgreSQL transactional claims, persisted restart recovery, stale claims, backoff, owner boundaries, cancellation and hourly opt-in. Inference tests cover consent/ZDR gating, fixed endpoints, redaction, strict schemas, template fallback and recipient preservation. HTTP tests cover private processing controls, synthetic-check limits and cross-tenant jobs.
+Queue tests include actual PostgreSQL transactional claims, persisted restart recovery, stale claims, backoff, owner boundaries, cancellation and hourly opt-in. Inference tests cover consent/ZDR gating, fixed endpoints, redaction, strict schemas, template fallback and recipient preservation. HTTP tests cover private processing controls, synthetic-check limits and cross-tenant jobs. Task tests cover stable IDs, quarantine exclusion, unconfirmed-date labelling, no invented dates, owner-scoped state changes, the shared-workspace refusal and briefing aggregation.
 
 Synthetic OAuth tests simulate the provider and do not prove Google's current live consent behavior. Hosted acceptance must separately check actual sign-in, selected identity, persisted data and restricted feature flags. Browser acceptance checks cover phone/desktop layouts, both themes, theme persistence and theme operation when the status API fails. A passing test suite or dependency audit is not a security certification.
 

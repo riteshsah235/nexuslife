@@ -42,6 +42,8 @@ document.querySelectorAll('.tab').forEach((btn) => {
 
 async function loadTab() {
   try {
+    if (state.tab === 'brief') await loadBrief();
+    if (state.tab === 'tasks') await loadTasks();
     if (state.tab === 'approvals') await loadApprovals();
     if (state.tab === 'activity') await loadActivity();
     if (state.tab === 'audit') await loadAudit();
@@ -53,8 +55,8 @@ async function loadTab() {
   }
 }
 
-function showSignedOut() {
-  $('#approval-list').innerHTML = `<div class="auth-card"><div class="eyebrow">YOUR PRIVATE WORKSPACE</div><h3>Welcome to NexusLife.</h3><p class="hint">Choose how to sign in. Inbox access is separate and optional. Google and email logins have separate workspaces, even for the same address.</p>${state.status?.googleConfigured ? '<a class="login-link" href="/api/auth/google/start">Continue with Google</a><p class="hint">Google sign-in is in private testing.</p>' : ''}${state.status?.emailAuth?.enabled ? `<div class="auth-divider">or use your email</div><form id="email-auth-form"><label for="auth-email">Email address</label><input id="auth-email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"><label for="auth-password">Password</label><input id="auth-password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="At least 12 characters"><div class="card-actions"><button class="primary" type="submit" name="intent" value="login">Sign in</button><button class="ghost" type="submit" name="intent" value="signup">Create account</button></div><div class="card-actions"><button class="text-button" type="button" id="email-reset">Forgot password?</button><button class="text-button" type="button" id="email-resend">Resend verification</button></div><p id="email-auth-message" class="hint" role="status" aria-live="polite">Verify your address before your first sign-in. Passwords go directly to Firebase, never to NexusLife. Email sessions last one hour.</p></form>` : ''}</div>`;
+function showSignedOut(target = '#approval-list') {
+  $(target).innerHTML = `<div class="auth-card"><div class="eyebrow">YOUR PRIVATE WORKSPACE</div><h3>Welcome to NexusLife.</h3><p class="hint">Choose how to sign in. Inbox access is separate and optional. Google and email logins have separate workspaces, even for the same address.</p>${state.status?.googleConfigured ? '<a class="login-link" href="/api/auth/google/start">Continue with Google</a><p class="hint">Google sign-in is in private testing.</p>' : ''}${state.status?.emailAuth?.enabled ? `<div class="auth-divider">or use your email</div><form id="email-auth-form"><label for="auth-email">Email address</label><input id="auth-email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"><label for="auth-password">Password</label><input id="auth-password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="At least 12 characters"><div class="card-actions"><button class="primary" type="submit" name="intent" value="login">Sign in</button><button class="ghost" type="submit" name="intent" value="signup">Create account</button></div><div class="card-actions"><button class="text-button" type="button" id="email-reset">Forgot password?</button><button class="text-button" type="button" id="email-resend">Resend verification</button></div><p id="email-auth-message" class="hint" role="status" aria-live="polite">Verify your address before your first sign-in. Passwords go directly to Firebase, never to NexusLife. Email sessions last one hour.</p></form>` : ''}</div>`;
   const form = $('#email-auth-form');
   if (!form) return;
   form.addEventListener('submit', e => { e.preventDefault(); emailAuth(e.submitter?.value || 'login'); });
@@ -261,6 +263,63 @@ async function rejectCard(id) {
     toast('Rejected. Nothing will be executed.');
     await loadApprovals();
   } catch (err) { toast(err.message); }
+}
+
+// ---------- brief ----------
+async function loadBrief() {
+  if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut('#brief-body');
+  const brief = await api('/api/brief');
+  $('#brief-generated').textContent = 'Generated ' + fmtTime(brief.generatedAt);
+  const taskLine = (t) => `<li><strong>${esc(t.title)}</strong><br><span class="meta">${esc(t.source?.subject || '')}${t.deadline ? ' · date found in text: ' + esc(fmtTime(t.deadline)) + ' (unconfirmed)' : ' · no date found'}</span></li>`;
+  const pending = brief.pendingApprovals;
+  const avail = brief.availability || { status: 'not_checked', todayBusy: [], freeToday: [] };
+  const busy = (avail.todayBusy || []).map((b) => `<span class="flag warn">busy ${esc(new Date(b.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}–${esc(new Date(b.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}</span>`).join('');
+  const free = (avail.freeToday || []).map((f) => `<span class="flag ok">free ${esc(new Date(f.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}–${esc(new Date(f.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}</span>`).join('');
+  const bg = brief.background;
+  $('#brief-body').innerHTML = `
+    <div class="card"><h3>Waiting for your review</h3>${pending.count ? `<p>${pending.count} approval card${pending.count === 1 ? '' : 's'} need${pending.count === 1 ? 's' : ''} your decision.</p><ul class="brief-list">${pending.top.map((p) => `<li><strong>${esc(p.subject)}</strong><br><span class="meta">${esc(p.from)} · ${esc(fmtTime(p.createdAt))}</span></li>`).join('')}</ul>` : '<p>Your review queue is clear.</p>'}<div class="card-actions"><button class="ghost" data-goto="approvals" type="button">Open Approvals</button></div></div>
+    <div class="card"><h3>Dates found in your mail</h3>${brief.deadlines.openCount ? `<p>${brief.deadlines.openCount} open task${brief.deadlines.openCount === 1 ? '' : 's'} from synced mail.</p>${brief.deadlines.overdue.length ? `<p class="flag warn">Possibly past their date: ${brief.deadlines.overdue.length}</p><ul class="brief-list">${brief.deadlines.overdue.slice(0, 5).map(taskLine).join('')}</ul>` : ''}${brief.deadlines.dueSoon.length ? `<p>Next 48 hours:</p><ul class="brief-list">${brief.deadlines.dueSoon.slice(0, 5).map(taskLine).join('')}</ul>` : ''}` : '<p>No open tasks from synced mail.</p>'}${brief.deadlines.quarantinedCount ? `<p class="hint">${brief.deadlines.quarantinedCount} message${brief.deadlines.quarantinedCount === 1 ? ' was' : 's were'} held back as suspicious and never became tasks.</p>` : ''}<div class="card-actions"><button class="ghost" data-goto="tasks" type="button">Open Tasks</button></div></div>
+    <div class="card"><h3>Your day</h3>${avail.status === 'not_checked' ? `<p>Availability was not checked${avail.label ? ': ' + esc(avail.label) : '. Connect a live calendar or import one in Settings.'}</p>` : `<p class="hint">Against ${esc(avail.label || 'your calendar')}${avail.status === 'incomplete' ? ' (some calendar items could not be fully read)' : ''}.</p><div class="flags">${busy || ''}${free || ''}${!busy && !free ? '<span class="flag info">No busy blocks found today</span>' : ''}</div>`}</div>
+    <div class="card"><h3>Background</h3>${bg ? `<p>Last ${esc(bg.kind)} work: <strong>${esc(bg.status)}</strong>${bg.finishedAt ? ' · ' + esc(fmtTime(bg.finishedAt)) : ''}${bg.error ? '<br><span class="meta">' + esc(bg.error) + '</span>' : ''}</p>` : '<p>No background work has run yet.</p>'}<div class="card-actions"><button class="ghost" data-goto="activity" type="button">Open Activity</button></div></div>`;
+  document.querySelectorAll('#brief-body [data-goto]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelector(`.tab[data-tab="${b.dataset.goto}"]`)?.click();
+  }));
+}
+
+// ---------- tasks ----------
+async function loadTasks() {
+  if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut('#task-list');
+  const data = await api('/api/tasks');
+  const demo = state.status?.mode === 'demo';
+  $('#tasks-open-count').textContent = data.openCount ? data.openCount + ' open' : '';
+  const list = $('#task-list');
+  if (!data.tasks.length) {
+    list.innerHTML = `<div class="empty"><strong>No tasks yet.</strong><p>${demo ? 'Run the sample inbox and tasks read from the sample mail will appear here.' : 'Sync your inbox. When a synced message asks for something, it appears here for you to track.'}</p></div>`;
+    return;
+  }
+  const actionLabel = { reply: 'reply', schedule: 'scheduling', review: 'review', other: 'follow-up', none: 'follow-up' };
+  list.innerHTML = data.tasks.map((t) => {
+    const flags = [];
+    if (t.deadline) flags.push(`<span class="flag ${Date.parse(t.deadline) < Date.now() && t.status === 'open' ? 'bad' : 'warn'}">${esc(new Date(t.deadline).toLocaleDateString())} · unconfirmed date</span>`);
+    else flags.push('<span class="flag info">no date found in text</span>');
+    flags.push(t.extractor === 'groq' ? '<span class="flag info">AI-read · Groq. Verify against the source.</span>' : '<span class="flag info">Rules-read · not AI</span>');
+    if (t.source?.demo) flags.push('<span class="flag info">sample data</span>');
+    if (t.status !== 'open') flags.push(`<span class="flag ${t.status === 'done' ? 'ok' : ''}">${esc(t.status)}</span>`);
+    return `<div class="card ${t.status === 'open' ? '' : 'done'}">
+      <div class="card-head"><span class="sender-avatar" aria-hidden="true">${esc((t.source?.from || 'N').charAt(0).toUpperCase())}</span><div><h4>${esc(t.title)}</h4>
+      <div class="meta">${esc(t.source?.from || '')}${t.source?.date ? ' · ' + esc(fmtTime(t.source.date)) : ''} · ${esc(actionLabel[t.requestedAction] || 'follow-up')}</div></div></div>
+      <div class="flags">${flags.join('')}</div>
+      <div class="source"><strong>From</strong> ${t.source?.demo ? 'sample message' : 'message'}: ${esc(t.source?.subject || '(no subject)')}</div>
+      ${demo ? '' : `<div class="card-actions">${t.status === 'open' ? `<button class="ok" data-task-done="${esc(t.id)}">Mark done</button><button class="ghost" data-task-dismiss="${esc(t.id)}">Dismiss</button>` : `<button class="ghost" data-task-reopen="${esc(t.id)}">Reopen</button>`}</div>`}
+    </div>`;
+  }).join('');
+  const setState = async (id, taskState) => {
+    try { await api('/api/tasks/' + encodeURIComponent(id) + '/state', { method: 'POST', body: JSON.stringify({ state: taskState }) }); await loadTasks(); }
+    catch (err) { toast(err.message); }
+  };
+  list.querySelectorAll('[data-task-done]').forEach((b) => b.addEventListener('click', () => setState(b.dataset.taskDone, 'done')));
+  list.querySelectorAll('[data-task-dismiss]').forEach((b) => b.addEventListener('click', () => setState(b.dataset.taskDismiss, 'dismissed')));
+  list.querySelectorAll('[data-task-reopen]').forEach((b) => b.addEventListener('click', () => setState(b.dataset.taskReopen, 'open')));
 }
 
 // ---------- activity ----------

@@ -25,6 +25,7 @@ import { inferenceReady } from './llm/provider.js';
 import { extractStructured, setLocalTimezone } from './reader.js';
 import { parseIcsBusy, MAX_ICS_CHARS } from './ics.js';
 import { draftReply } from './drafter.js';
+import { deriveTasks, briefAvailability, buildBrief } from './tasks.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -518,6 +519,65 @@ route('GET', '/api/runs', async (req, res) => {
   const runs = (await store.findBy('runs', { userId: session.userId })).
   sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   json(res, 200, { runs });
+});
+
+route('GET', '/api/tasks', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const [events, states, runs] = await Promise.all([
+    store.findBy('events', { userId: session.userId }),
+    store.findBy('taskStates', { userId: session.userId }),
+    store.findBy('runs', { userId: session.userId })
+  ]);
+  const result = deriveTasks(events, states, runs);
+  json(res, 200, { ...result, note: 'Tasks are read from messages you already synced. Deadlines come from message text and are unconfirmed until you check the source. Nothing here is a commitment.' });
+});
+
+route('POST', '/api/tasks/:id/state', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  if (session.userId === DEMO_USER) return json(res, 403, { error: 'The shared sample workspace cannot keep personal task states. Sign in to a private workspace first.' });
+  const body = await readBody(req).catch(() => null);
+  if (!body || !['open', 'done', 'dismissed'].includes(body.state)) return json(res, 400, { error: 'State must be open, done or dismissed' });
+  const [events, states, runs] = await Promise.all([
+    store.findBy('events', { userId: session.userId }),
+    store.findBy('taskStates', { userId: session.userId }),
+    store.findBy('runs', { userId: session.userId })
+  ]);
+  const task = deriveTasks(events, states, runs).tasks.find((t) => t.id === req.params.id);
+  if (!task) return json(res, 404, { error: 'not found' });
+  const doc = await store.upsertBy('taskStates', { userId: session.userId, taskId: task.id }, {
+    id: `tstate-${session.userId}-${task.id}`, userId: session.userId, taskId: task.id,
+    state: body.state, updatedAt: new Date().toISOString()
+  });
+  await audit.append(session.userId, 'task.state', { taskId: task.id, state: body.state });
+  json(res, 200, { ok: true, taskId: task.id, state: doc.state });
+});
+
+route('GET', '/api/brief', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const userId = session.userId;
+  const [events, states, runs, approvals, jobs] = await Promise.all([
+    store.findBy('events', { userId }),
+    store.findBy('taskStates', { userId }),
+    store.findBy('runs', { userId }),
+    store.findBy('approvals', { userId }),
+    store.findBy('jobs', { userId })
+  ]);
+  const tasksResult = deriveTasks(events, states, runs);
+  const pending = approvals.filter((a) => a.status === 'pending')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((a) => ({ id: a.id, subject: a.sourceEvent?.subject || '(no subject)', from: a.sourceEvent?.from || '', createdAt: a.createdAt }));
+  let availability = { status: 'not_checked', label: 'No calendar source is connected for this workspace', todayBusy: [], freeToday: [] };
+  try {
+    const cal = await services.calendarStatus({ userId, demo: events.every((e) => e.demo) });
+    if (cal.available) {
+      const busy = await services.getBusy({ userId, demo: events.every((e) => e.demo) });
+      availability = { status: cal.complete === false ? 'incomplete' : 'checked', label: cal.label, ...briefAvailability(busy, { tzOffsetMin: config.tzOffsetMinutes }) };
+    } else {
+      availability = { status: 'not_checked', label: cal.label || 'No current calendar data for this workspace', todayBusy: [], freeToday: [] };
+    }
+  } catch { availability = { status: 'not_checked', label: 'Availability could not be checked right now', todayBusy: [], freeToday: [] }; }
+  const lastJob = jobs.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] || null;
+  json(res, 200, buildBrief({ tasksResult, pendingApprovals: pending, availability, lastJob }));
 });
 
 route('GET', '/api/audit', async (req, res) => {
