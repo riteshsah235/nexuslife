@@ -12,6 +12,7 @@
    .replace(/<[^>]*>/g,' ')
    .replace(/https?:\/\/[^\s)\]>]+/gi,'[link omitted]')
    .replace(/(?:^|\s)[*_`#=-]{2,}(?=\s|$)/g,' ')
+   .replace(/[\u200b-\u200f\u2060\ufeff\u034f]/g,'')
    .replace(/\s+/g,' ').trim();
  }
  root.plainPreview=plainPreview;

@@ -13,3 +13,5 @@ test('derived preview keeps scripts as harmless plain text and invalid entities 
 
 import fs from 'node:fs';
 test('preview helper loads before the application',()=>{const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');assert.ok(html.indexOf('src="/preview.js"')>=0);assert.ok(html.indexOf('src="/preview.js"')<html.indexOf('src="/app.js"'));});
+
+test('mail formatting controls do not fill previews',()=>{assert.equal(p('hello \u200c \u034f world'),'hello world');});
