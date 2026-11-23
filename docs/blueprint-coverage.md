@@ -250,3 +250,10 @@ any reuse, so changes/deletion/quarantine invalidate on the next lookup. No plai
 result cache, disk cache, vectors, external provider or Calendar caching. Database
 read/decrypt work still occurs; only matching/vector/ranking result work is reused.
 No claim of model-summary caching, batching or measured production latency gain.
+
+Ledger templates now support currency suffixes (for example 499 INR), nearby
+subtotal/tax/GST/VAT/total/balance/refund/discount labels and English month dates
+with an explicit year. Every span keeps exact source offsets. Labels are unconfirmed
+nearby wording, never a selected payable total; source conflicts remain separate.
+Ambiguous numeric dates, missing years, relative dates, recurring schedule inference,
+overprecision and embedded currency-code substrings are not guessed or clipped.
