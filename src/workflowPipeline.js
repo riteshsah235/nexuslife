@@ -35,6 +35,7 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
   return executeGraph({store,event,now:graphNow,jobContext,handlers:{
     extract:{
       run:()=>extractStructured(config,event.bodyText || event.snippet || ''),
+      metadata:r=>({extractor:r.extractor,injectionSuspected:r.extraction.injectionSuspected}),
       validate:r=>object(r) && object(r.extraction) && isDeepStrictEqual(validateExtraction(r.extraction),r.extraction) && text(r.extractor,120),
       commit:async(tx,r)=>{await tx.update('events',event.id,{extraction:r.extraction});return r.extraction.injectionSuspected ? {state:'blocked'} : {};}
     },
@@ -49,7 +50,7 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
           freeSlots:wants && cal.available ? findFreeSlots({busy:ranges,durationMin:30,windowStart:new Date(start).toISOString(),windowEnd:new Date(start+7*86400000).toISOString(),tzOffsetMin:config.tzOffsetMinutes,count:3}):[]};
       },
       validate:r=>object(r) && typeof r.available==='boolean' && typeof r.complete==='boolean' && Array.isArray(r.conflicts) && r.conflicts.length<=100 && r.conflicts.every(timeRange) && Array.isArray(r.freeSlots) && r.freeSlots.length<=3 && r.freeSlots.every(timeRange) && text(r.label,300) && text(r.note,1000),
-      commit:async(tx,r)=>({})
+      metadata:r=>({ok:r.available,complete:r.complete})
     },
     draft:{
       run:async o=>{
@@ -61,8 +62,8 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
       validate:r=>r?.skip===true || draftValid(r),
       commit:async(tx,r)=>r.skip ? {state:'done'} : {}
     },
-    verify:{run:verify,validate:verificationValid},
-    policy:{run:o=>policy(o.draft),validate:policyValid},
+    verify:{run:verify,validate:verificationValid,metadata:r=>({ok:r.ok,checks:r.checks})},
+    policy:{run:o=>policy(o.draft),validate:policyValid,metadata:r=>({ok:r.verdict!=='blocked',verdict:r.verdict})},
     review:{
       // Retry may have paused for hours. Never reuse verification or grants at
       // the approval boundary, even when prior compute checkpoints are reused.

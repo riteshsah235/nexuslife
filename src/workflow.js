@@ -72,7 +72,7 @@ export async function executeGraph({ store, event, handlers, now = () => Date.no
         const complete = [...current.workflow.completed, node.id];
         const done = patch.state && ['done','blocked','approval_pending'].includes(patch.state);
         const next = await tx.update('runs', run.id, { ...patch,
-          state: patch.state || node.id, steps: [...current.steps, { name: node.id, at: new Date(now()).toISOString(), ok: true }],
+          state: patch.state || node.id, steps: [...current.steps, { name: node.id, at: new Date(now()).toISOString(), ok: true, ...(handler.metadata ? handler.metadata(result) : {}) }],
           workflow: { ...current.workflow, outputs: { ...current.workflow.outputs, [node.id]: result }, completed: complete,
             claim: done ? null : token, leaseUntil: done ? null : now() + leaseMs } });
         await new AuditLog(tx)._append(event.userId, 'workflow.checkpoint', { runId: run.id, step: node.id, version: GRAPH_VERSION });
