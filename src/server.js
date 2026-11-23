@@ -758,7 +758,10 @@ route('POST','/api/knowledge/search',async(req,res)=>{
  const body=await readBody(req).catch(()=>({}));
  if(typeof body.query!=='string' || body.query.trim().length<2 || body.query.length>160)return json(res,400,{error:'Enter 2 to 160 characters'});
  const [events,rows]=await Promise.all([store.findBy('events',{userId:session.userId}),store.findBy('memories',{userId:session.userId})]);
- const dek=rows.length?await userDek(session.userId):null;
+ const pdfRows=await store.findBy('attachmentReviews',{userId:session.userId});
+ const dek=rows.length||pdfRows.length?await userDek(session.userId):null;
+ const {savedPdfContext}=await import('./savedPdfContext.js');
+ const saved=pdfRows.length?await savedPdfContext({store,userId:session.userId,box,dek,events}):{documents:[],heldBack:0};
  const memories=rows.slice(-200).map(m=>({...m,text:dek?box.decrypt(dek,m.encText):m.encText}));
  try{json(res,200,searchKnowledge({userId:session.userId,query:body.query,events,memories}));}
  catch{json(res,400,{error:'Enter words or numbers to search'});}
@@ -783,9 +786,12 @@ route('POST','/api/knowledge/synthesize',async(req,res)=>{
  }
  if(documents.length&&session.userId===DEMO_USER)return json(res,403,{error:'Private manual input is disabled in sample mode'});
  const [events,rows]=await Promise.all([store.findBy('events',{userId:session.userId}),store.findBy('memories',{userId:session.userId})]);
- const dek=rows.length?await userDek(session.userId):null;
+ const pdfRows=await store.findBy('attachmentReviews',{userId:session.userId});
+ const dek=rows.length||pdfRows.length?await userDek(session.userId):null;
+ const {savedPdfContext}=await import('./savedPdfContext.js');
+ const saved=pdfRows.length?await savedPdfContext({store,userId:session.userId,box,dek,events}):{documents:[],heldBack:0};
  const memories=rows.slice(-200).map(m=>({...m,text:dek?box.decrypt(dek,m.encText):m.encText}));
- try{json(res,200,synthesizeKnowledge({userId:session.userId,query:body.query,events,memories,documents}));}
+ try{json(res,200,{...synthesizeKnowledge({userId:session.userId,query:body.query,events,memories,documents,savedDocuments:saved.documents}),savedPdfHeldBack:saved.heldBack});}
  catch{json(res,400,{error:'Enter words or numbers to search'});}
 });
 

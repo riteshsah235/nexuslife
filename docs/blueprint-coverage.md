@@ -54,15 +54,21 @@ scope source; implementation substitutions below are explicit.
   Unknown usage keeps its full reservation. Older records are not backfilled;
   costs, Calendar timing, cache invalidation and batching remain incomplete.
 
-## Current local work, not yet published
+## Latest published attachment capability
 
-- On-demand saved-message PDF review plus default-off automatic review for newly
+- Live: on-demand saved-message PDF review plus default-off automatic review for newly
   synced messages, bounded to two PDFs per sync and500KB/10pages each. Provider
   metadata binding, bounded streamed download, isolated parsing and whole-document
   quarantine. Automatic reviews are encrypted with the workspace key and included
   in owner export/removal. No OCR, model input, links or automatic actions.
   Real trial switch remains off; only synthetic PDFs exercised. Reviews are saved
-  snapshots, not fresh provider state; they do not yet enter Knowledge retrieval.
+  snapshots, not fresh provider state.
+
+## Current local work, not yet published
+
+- Owner-bound saved encrypted PDF pages join Knowledge source briefs, action lines
+  and possible milestones with message/page/character proof. Read-only decrypt on
+  request, no new Gmail read, model input or vector index.
 
 ## Staged engineering, not enabled for real owners
 

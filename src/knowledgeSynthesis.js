@@ -3,7 +3,7 @@ import {searchKnowledge} from './knowledge.js';
 import {messageChecklist} from './messageChecklist.js';
 import {heuristicExtract} from './reader.js';
 import {redactForInference} from './llm/provider.js';
-export function synthesizeKnowledge({userId,query,events=[],memories=[],documents=[]}){
+export function synthesizeKnowledge({userId,query,events=[],memories=[],documents=[],savedDocuments=[]}){
  const safeEvents=events.filter(e=>e.userId===userId).slice(-500).filter(e=>!e.extraction?.injectionSuspected&&!heuristicExtract(String(e.bodyText||e.snippet||'').slice(0,20000)).injectionSuspected);
  const safeMemories=memories.filter(m=>m.userId===userId).slice(-200).filter(m=>!heuristicExtract(String(m.text||'')).injectionSuspected);
  const found=searchKnowledge({userId,query,events:safeEvents,memories:safeMemories});
@@ -20,9 +20,23 @@ export function synthesizeKnowledge({userId,query,events=[],memories=[],document
   if(deadline&&milestones.length<8)milestones.push({date:deadline,label:redactForInference(String(event.subject||'Date found in source')).slice(0,220),sourceId:hit.id,unconfirmed:true});
  }
 
+ const terms=[...new Set(query.toLocaleLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[])].slice(0,12);
+ let savedPdfHeldBack=0;
+ for(const doc of savedDocuments.slice(0,20)){
+  if(sources.length>=16)break;
+  if(doc.kind!=='saved-pdf'||typeof doc.text!=='string'||!safeEvents.some(e=>e.id===doc.eventId))continue;
+  if(heuristicExtract(doc.text).injectionSuspected){savedPdfHeldBack++;continue;}
+  if(!terms.every(t=>doc.text.toLocaleLowerCase().includes(t)))continue;
+  const first=Math.min(...terms.map(t=>doc.text.toLocaleLowerCase().indexOf(t))),start=Math.max(0,first-70);
+  const location='Saved PDF '+String(doc.filename||'attachment').slice(0,200)+', page '+doc.page;
+  sources.push({id:doc.id,kind:'saved-pdf',title:redactForInference(location),location:redactForInference(location),eventId:doc.eventId,page:doc.page,attachmentIndex:doc.attachmentIndex,sha256:doc.sha256,date:doc.createdAt,excerpt:redactForInference(doc.text.slice(start,start+600)),summary:summary(doc.text)});
+  for(const item of messageChecklist({bodyText:doc.text}).items.slice(0,4)){if(checklist.length>=20)break;checklist.push({...item,sourceId:doc.eventId,sourceLocation:redactForInference(location),savedPdf:true});}
+  const date=heuristicExtract(doc.text).deadline;
+  if(date&&milestones.length<8)milestones.push({date,label:redactForInference(location),sourceId:doc.eventId,sourceLocation:redactForInference(location),savedPdf:true,unconfirmed:true});
+ }
+
  // Supplied notes and PDF pages are ephemeral context. They cannot become
  // workspace memory or executable tasks through this read-only endpoint.
- const terms=[...new Set(query.toLocaleLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[])];
  for(const [index,doc] of safeDocuments.entries()){
   if(sources.length>=16)break;
   if(!terms.every(t=>doc.text.toLocaleLowerCase().includes(t)))continue;
@@ -36,5 +50,5 @@ export function synthesizeKnowledge({userId,query,events=[],memories=[],document
   const date=heuristicExtract(doc.text).deadline;
   if(date&&milestones.length<8)milestones.push({date,label:location,sourceId:id,sourceLocation:location,ephemeral:true,unconfirmed:true});
  }
- return {query:redactForInference(query),sources,checklist,milestones,heldBack:events.filter(e=>e.userId===userId).slice(-500).length-safeEvents.length,manualHeldBack:documents.length-safeDocuments.length,limits:{savedSources:8,totalSources:16,checklist:20,milestones:8},note:'Rule-based brief from up to eight matching saved sources plus matching pasted notes and PDF pages. Literal opening summaries are copied context, not generated conclusions. Excerpts and possible action lines are not verified facts or commitments. Dates are found in source text, may conflict and are not a schedule. Source IDs link each message item to its saved snapshot. Memory entries are context only, never task authority. Manual notes/PDF text exist only for this request and are not saved. No model, web search, new sync, saved changes or actions. Search can miss relevant sources; check originals.'};
+ return {query:redactForInference(query),savedPdfHeldBack,sources,checklist,milestones,heldBack:events.filter(e=>e.userId===userId).slice(-500).length-safeEvents.length,manualHeldBack:documents.length-safeDocuments.length,limits:{savedSources:8,totalSources:16,checklist:20,milestones:8},note:'Rule-based brief from up to eight matching saved sources plus matching encrypted saved PDF snapshots, pasted notes and uploaded PDF pages. Saved PDFs link to their message and page, not current provider state. Literal opening summaries are copied context, not generated conclusions. Excerpts and possible action lines are not verified facts or commitments. Dates are found in source text, may conflict and are not a schedule. Source IDs link each message item to its saved snapshot. Memory entries are context only, never task authority. Manual notes/PDF text exist only for this request and are not saved. No model, web search, new sync, saved changes or actions. Search can miss relevant sources; check originals.'};
 }
