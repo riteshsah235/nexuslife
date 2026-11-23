@@ -3,7 +3,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -427,35 +426,6 @@ route('GET', '/api/processing', async (req, res) => {
     inferenceProvider: 'Groq', model: config.groqModel,
     limit: 'Up to 10 AI processing attempts per workspace and 40 across this private beta per UTC day. Retries count; these are attempts, not token or cost measurements. Falls back to labelled rules/templates on limits or errors.',
     schedule: 'Hourly while the server is awake. Free hosting sleeps when idle; due work catches up on wake. Not continuous monitoring.' });
-});
-// Fixed heuristic-only diagnostic. Never accepts source input, touches a real
-// workspace run or passes a live account service to the synthetic graph.
-const workflowChecks=new Map();
-let workflowCheckActive=false;
-route('POST','/api/processing/workflow-check',async(req,res)=>{
-  const session=await requireSession(req,res);if(!session)return;
-  const diagnosticUser=await store.get('users',session.userId);
-  if(config.mode()==='live' && (!session.userId.startsWith('user-') || diagnosticUser?.email?.toLowerCase()!==config.allowedGoogleEmail))return json(res,403,{error:'Private trial owner only'});
-  if(workflowCheckActive)return json(res,429,{error:'A workflow check is already running'});
-  const last=workflowChecks.get(session.userId)||0;
-  if(Date.now()-last<60000)return json(res,429,{error:'Wait one minute before another workflow check'});
-  workflowChecks.set(session.userId,Date.now());
-  // Bound process-local diagnostic bookkeeping.
-  if(workflowChecks.size>1000)for(const [id,t] of workflowChecks)if(Date.now()-t>60000)workflowChecks.delete(id);
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nexuslife-workflow-check-'));
-  workflowCheckActive=true;const deadline=Date.now()+3000;
-  try{
-    const synthetic=new Store(dir);const owner='synthetic-workflow-owner';
-    const event={id:'fixed-workflow-sample',userId:owner,from:'sample@example.invalid',subject:'Practice checklist',bodyText:'Please reply with a preferred colour for the practice poster.',snippet:'Please reply with a preferred colour for the practice poster.',demo:true};
-    await synthetic.insert('events',event);
-    const scoped={...config,googleConfigured:false,llmProvider:'heuristic',inferenceApproved:false,enableWorkflowGraph:true,enableDrafts:false,sendEnabled:false};
-    const run=await runEvent({store:synthetic,audit:new AuditLog(synthetic),config:scoped,services:{getBusy:async()=>{if(Date.now()>deadline)throw Error('Diagnostic timeout');return [];}},event});
-    const repeat=await runEvent({store:synthetic,audit:new AuditLog(synthetic),config:scoped,services:{getBusy:async()=>{if(Date.now()>deadline)throw Error('Diagnostic timeout');return [];}},event});
-    const count=(await synthetic.all('approvals')).length;
-    const ok=run.state==='approval_pending' && repeat.id===run.id && count===1 && (await synthetic.all('actions')).length===0;
-    json(res,ok?200:500,{ok,synthetic:true,revision:config.revision,version:run.workflow?.version,completed:run.workflow?.completed,approvalCount:count,externalCalls:0,
-      note:'Fixed synthetic heuristic graph in a temporary isolated JSON test store, removed after this request. No inbox, calendar, model or external write was used. This proves deployed code execution, not production PostgreSQL recovery or model quality.'});
-  }finally{workflowCheckActive=false;fs.rmSync(dir,{recursive:true,force:true});}
 });
 route('PUT', '/api/processing', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
