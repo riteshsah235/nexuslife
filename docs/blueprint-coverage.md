@@ -311,3 +311,13 @@ strings assembled in memory; no real secrets, provider changes, CI account,
 workflow execution or key rotation. Clean scan is not a full secret audit or
 history scan. Operator runner, real recovery/key custody, incident drill,
 external notification/legal review and independent IAM remain unverified.
+
+Local semantic tranche3793864/4b8a8aa pending publication: whole encrypted
+owner/model/source-bound persistent vectors with offline actual MiniLM feasibility,
+exact current-source excerpts, precommit/postquery source fencing, corruption/
+owner/orphan-PDF guards, portability/removal/inventory and PostgreSQL reopen.
+Separate pinned runtime/model manifest and bounded empty-environment subprocess
+are not imported by the server. No main runtime dependency, automatic artifact
+download, real index, HTTP route, live feature or pgvector is present. Local
+synthetic peak RSS168-188MB does not prove combined512MB host capacity. Model
+similarity can rank negated text highly; no truth or independent quality claim.
