@@ -143,7 +143,7 @@ export function buildBrief({ tasksResult, pendingApprovals, availability, lastJo
     generatedAt: now.toISOString(),
     note: 'Generated when you opened this page. It is not a scheduled morning delivery, and dates found in message text are unconfirmed until you check the source.',
     pendingApprovals: { count: pendingApprovals.length, top: pendingApprovals.slice(0, 3) },
-    deadlines: { overdue, dueSoon, openCount: open.length, quarantinedCount: tasksResult.quarantined },
+    deadlines: { overdue, dueSoon, openCount: open.length, datedOpenCount: open.filter((t) => t.deadline).length, quarantinedCount: tasksResult.quarantined },
     availability,
     background: lastJob ? { kind: lastJob.kind, status: lastJob.status, finishedAt: lastJob.finishedAt || null, error: lastJob.error || null } : null
   };

@@ -183,3 +183,15 @@ test('buildBrief splits overdue and due-soon without inventing certainty', () =>
   assert.equal(brief.deadlines.dueSoon.length, 1);
   assert.match(brief.note, /not a scheduled/);
 });
+
+test('buildBrief counts dated open tasks separately from all open tasks', () => {
+  const tasksResult = deriveTasks([
+    event('dated', { extraction: { summary: 's', request: 'Please confirm the slot', requestedAction: 'reply', deadline: '2026-11-24T09:00:00Z', injectionSuspected: false } }),
+    event('plain', { extraction: { summary: 's', request: 'Please check the attached file', requestedAction: 'review', deadline: null, injectionSuspected: false } })
+  ], [], [], NOW);
+  const brief = buildBrief({ tasksResult, pendingApprovals: [], availability: { status: 'not_checked', todayBusy: [], freeToday: [] }, lastJob: null, now: NOW });
+  assert.equal(brief.deadlines.openCount, 2);
+  assert.equal(brief.deadlines.datedOpenCount, 1);
+  const none = buildBrief({ tasksResult: deriveTasks([event('plain2', { extraction: { summary: 's', request: 'Please check this', requestedAction: 'review', deadline: null, injectionSuspected: false } })], [], [], NOW), pendingApprovals: [], availability: { status: 'not_checked', todayBusy: [], freeToday: [] }, lastJob: null, now: NOW });
+  assert.equal(none.deadlines.datedOpenCount, 0, 'date-less tasks must not count as dates found');
+});
