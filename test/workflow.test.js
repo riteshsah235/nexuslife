@@ -169,3 +169,13 @@ test('PostgreSQL graph resumes saved outputs after database close and reopen',as
   assert.equal(r.id,id);assert.equal(r.state,'approval_pending');assert.equal(f.calls.extract,1);assert.equal(f.calls.calendar,1);
  }finally{if(db)await db.close();fs.rmSync(dir,{recursive:true,force:true});f.clean();}
 });
+test('PostgreSQL JSONB field ordering preserves real pipeline replay validators',async()=>{
+ const f=fixture();const {PGlite}=await import('@electric-sql/pglite');const {PgStore}=await import('../src/pgStore.js');
+ const db=new PGlite();const store=new PgStore((s,p)=>db.query(s,p),work=>db.transaction(tx=>work((s,p)=>tx.query(s,p))));
+ try{
+  await store.ensureSchema();await store.insert('events',f.event);let fail=true;
+  const services={getBusy:async()=>{if(fail)throw Error('pause after extraction');return demoBusy();}};
+  await assert.rejects(runEvent({...f,store,services}));fail=false;
+  const r=await runEvent({...f,store,services});assert.equal(r.state,'approval_pending');assert.equal(r.workflow.attempts,2);
+ }finally{await db.close();f.clean();}
+});

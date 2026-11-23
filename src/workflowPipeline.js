@@ -1,4 +1,5 @@
 // Fixed read-only DAG adapter. No provider write service is accepted here.
+import { isDeepStrictEqual } from 'node:util';
 import { executeGraph } from './workflow.js';
 import { extractStructured, validateExtraction } from './reader.js';
 import { draftReply } from './drafter.js';
@@ -34,7 +35,7 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
   return executeGraph({store,event,now:graphNow,jobContext,handlers:{
     extract:{
       run:()=>extractStructured(config,event.bodyText || event.snippet || ''),
-      validate:r=>object(r) && object(r.extraction) && JSON.stringify(validateExtraction(r.extraction))===JSON.stringify(r.extraction) && text(r.extractor,120),
+      validate:r=>object(r) && object(r.extraction) && isDeepStrictEqual(validateExtraction(r.extraction),r.extraction) && text(r.extractor,120),
       commit:async(tx,r)=>{await tx.update('events',event.id,{extraction:r.extraction});return r.extraction.injectionSuspected ? {state:'blocked'} : {};}
     },
     calendar:{
