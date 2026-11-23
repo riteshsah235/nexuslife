@@ -204,3 +204,15 @@ still occur per audit batch and final verification; largest real-size timing and
 hosting transaction limits remain to be checked before a production window.
 There is no key provisioning, backup creation, live migration command, production
 data copy, changed retention policy or automatic activation in this module.
+
+## Count/size readiness inventory, isolated only
+
+`encryptionReadiness.js` requires the exact paused generation and scans under
+one locked transaction. It reports counts, JSON byte sizes, key unwrap validity,
+envelope/plaintext/unreadable counts and audit-chain status. It includes current
+credential/memory/calendar encrypted fields as well as staged content/audit.
+Errors become unreadable counts, never exception messages or row identifiers.
+Neither wrapped keys nor decoded content leaves the result. The helper remains
+unconnected, and no real workspace has been scanned with it. A real scan itself
+would require a coordinated maintenance window; do not pause users just to fill
+a report. These counts do not prove recovery custody, free quota or latency.
