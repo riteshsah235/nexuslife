@@ -22,3 +22,9 @@ test('automated actionable security ask is not dismissed as noise',()=>{
 test('completed payment receipt with no action is a filing suggestion, not payment task',()=>{
  const e=event('Receipt for your records','Your payment succeeded. No action required.');assert.equal(triageInbox([e],[],NOW).items[0].label,'Archive');
 });
+test('potentially consequential notices require review even when they say no action',()=>{
+ for(const subject of ['Security alert','New sign-in to your account','Delivery Status Notification (Failure)','Delivery Status Notification (Delay)','Payment failed','Password changed']){
+  const e=event(subject,'No action required if this was you.','none');const item=triageInbox([e],[],NOW).items[0];
+  assert.equal(item.label,'Actionable',subject);assert.equal(item.reviewNeeded,true);assert.match(item.reason,/No explicit task was confirmed/);
+ }
+});

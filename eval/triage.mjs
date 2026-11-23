@@ -36,7 +36,7 @@ const bases=[
  ['Noise','Engineering newsletter','New articles from the team. Mailing list unsubscribe.'],
  ['Archive','Receipt for your records','Your payment succeeded. No action required.'],
  ['Archive','Delivery complete','Your parcel was delivered. No further action.'],
- ['Archive','Sign-in notice','A sign-in was recorded. If this was you, no action needed.'],
+ ['Actionable','Sign-in notice','A sign-in was recorded. If this was you, no action needed.'],
  ['Archive','Meeting notes','For your information, these are the meeting notes.'],
  ['Archive','Project status','FYI, the project build passed.'],
  ['Archive','Application received','We received your application. No action required.'],
