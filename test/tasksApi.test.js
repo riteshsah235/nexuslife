@@ -45,7 +45,7 @@ function request(route, who, options = {}) {
   return fetch(base + route, { ...options, redirect: 'manual', headers: { 'x-nexuslife-request': '1', ...(who ? { cookie: cookies[who] } : {}), ...options.headers } });
 }
 
-for (const route of ['/api/tasks', '/api/brief']) {
+for (const route of ['/api/tasks', '/api/brief', '/api/triage']) {
   test(`unauthenticated ${route} is denied`, async () => assert.equal((await request(route)).status, 401));
 }
 test('task state writes require authentication', async () => {
@@ -92,4 +92,9 @@ test('brief aggregates only the caller workspace with an honest note', async () 
   assert.equal(brief.deadlines.openCount >= 1, true);
   assert.ok(!JSON.stringify(brief).includes('bob'), 'no other tenant content');
   assert.ok(['checked', 'incomplete', 'not_checked'].includes(brief.availability.status));
+});
+
+test('triage endpoint is owner scoped and never creates mail actions',async()=>{
+ const r=await request('/api/triage','alice');assert.equal(r.status,200);const d=await r.json();
+ assert.equal(d.items.length,1);assert.equal(d.items[0].eventId,'evt-alice-1');assert.ok(!JSON.stringify(d).includes('bob'));assert.equal((await store.all('actions')).length,0);
 });

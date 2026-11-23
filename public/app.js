@@ -44,6 +44,7 @@ document.querySelectorAll('.tab').forEach((btn) => {
 async function loadTab() {
   try {
     if (state.tab === 'brief') await loadBrief();
+    if (state.tab === 'triage') await loadTriage();
     if (state.tab === 'tasks') await loadTasks();
     if (state.tab === 'ledger') await loadLedger();
     if (state.tab === 'packs') await loadPacks();
@@ -390,6 +391,7 @@ async function loadTasks() {
 
 // ---------- activity ----------
 async function loadActivity() {
+  $('#run-list').innerHTML='<div class="empty" role="status">Loading activity...</div>';
   const [{ runs }, { events }, work] = await Promise.all([api('/api/runs'), api('/api/events'), api('/api/processing')]);
   $('#job-list').innerHTML = `<div class="card"><h3>Background work</h3><p class="hint">${esc(work.schedule)}</p><button class="ghost" id="refresh-jobs">Refresh status</button>${work.jobs.length ? `<div class="table-wrap"><table><tr><th>Work</th><th>Status</th><th>Attempts</th><th>Detail</th></tr>${work.jobs.map(j => `<tr><td>${esc(j.kind)}</td><td>${esc(j.status)}</td><td>${esc(j.attempts)}</td><td>${esc(j.error || (j.finishedAt ? fmtTime(j.finishedAt) : fmtTime(j.availableAt)))} ${j.status === 'failed' ? `<button class="ghost" data-retry-job="${esc(j.id)}">Retry</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="hint">No queued work yet.</p>'}</div>`;
   $('#refresh-jobs').addEventListener('click', () => loadTab());
@@ -591,3 +593,13 @@ $('#study-pdf-run').addEventListener('click',async()=>{
 $('#manual-pack-run').addEventListener('click',async()=>{
  const el=$('#manual-pack-result');try{const r=await api('/api/packs/prepare',{method:'POST',body:JSON.stringify({kind:$('#manual-pack-kind').value,text:$('#manual-pack-text').value})});el.innerHTML=`<p>${esc(r.note)}</p>${r.quarantined?'':`<ul>${r.checklist.map(t=>`<li>${esc(t.text)} (unconfirmed)</li>`).join('')}</ul><h4>Questions to settle</h4><ul>${r.questions.map(q=>`<li>${esc(q)}</li>`).join('')}</ul>${r.deadline?`<p>Date found: ${esc(fmtTime(r.deadline))}, unconfirmed</p>`:''}`}`;}catch(err){el.textContent=err.message;}
 });
+
+// ---------- read-only four-class triage ----------
+async function loadTriage() {
+  if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut('#triage-list');
+  $('#triage-list').innerHTML='<div class="empty" role="status">Loading inbox suggestions...</div>';
+  const data=await api('/api/triage');
+  $('#triage-note').textContent=data.note;
+  $('#triage-counts').innerHTML=Object.entries(data.counts).map(([label,count])=>`<span class="flag ${label==='Urgent'?'warn':'info'}">${esc(label)}: ${esc(count)}</span>`).join('')+`<span class="meta">Held back: ${esc(data.heldBack)}</span>`;
+  $('#triage-list').innerHTML=data.items.length ? data.items.map(i=>`<div class="card"><div class="card-head"><h3>${esc(i.subject)}</h3><span class="flag ${i.label==='Urgent'?'warn':'info'}">${esc(i.label)}${i.label==='Archive'?' suggestion':''}</span></div><p class="meta">${esc(i.from)}${i.date?' · '+esc(fmtTime(i.date)):''}</p><p>${esc(i.reason)}</p>${i.deadline?`<p class="hint">Date found: ${esc(fmtTime(i.deadline))} (unconfirmed)</p>`:''}<p>${sourceLink(i.eventId)}</p></div>`).join('') : '<div class="empty">No processed messages to classify yet.</div>';
+}

@@ -24,6 +24,12 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 
 **Still disconnected:** Calendar writes, Gmail draft writing, email sending, payments and other integrations. Sending is disabled at startup and there is no mail-send implementation. Reply suggestions stay inside NexusLife. Live Google Calendar free/busy is optional (below) and read-only. Without it, availability is checked only against a calendar file you import, when you provide one. No public Google-audience change or identity merging is included.
 
+## Four-class inbox triage
+
+Inbox triage assigns read-only rules suggestions to already-synced processed mail: Urgent, Actionable, Noise or Archive. Urgency is inferred from wording or a near timestamp, not verified importance. Date-only values stay date-only. Archive never moves a message. Suspicious messages are held back without showing their contents in triage. Open the saved source before acting, especially for security or payment asks. Existing task relevance and triage may differ for completed receipts.
+
+`npm run eval:triage` reports a four-class confusion matrix on 160 synthetic cases derived from 40 labelled messages and four cosmetic variants. The labels were written alongside the code; this is a regression set, not a held-out accuracy study or proof of the blueprint production target.
+
 ## AI and background processing
 
 - Optional real Groq inference through `openai/gpt-oss-20b`, for selected message excerpts and reply suggestions. The model has **no tools**. It cannot send, browse, read other messages, add recipients, or run an action.

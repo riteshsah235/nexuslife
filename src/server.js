@@ -25,6 +25,7 @@ import { inferenceReady } from './llm/provider.js';
 import { extractStructured, setLocalTimezone } from './reader.js';
 import { parseIcsBusy, MAX_ICS_CHARS } from './ics.js';
 import { draftReply } from './drafter.js';
+import { triageInbox } from './triage.js';
 import { deriveTasks, briefAvailability, buildBrief } from './tasks.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -521,6 +522,12 @@ route('GET', '/api/runs', async (req, res) => {
   const runs = (await store.findBy('runs', { userId: session.userId })).
   sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   json(res, 200, { runs: runs.map(({workflow,...r}) => ({...r,...(workflow ? {workflow:{version:workflow.version,completed:workflow.completed,attempts:workflow.attempts}} : {})})) });
+});
+
+route('GET', '/api/triage', async (req,res) => {
+  const session=await requireSession(req,res);if(!session)return;
+  const [events,runs]=await Promise.all([store.findBy('events',{userId:session.userId}),store.findBy('runs',{userId:session.userId})]);
+  json(res,200,triageInbox(events,runs));
 });
 
 route('GET', '/api/tasks', async (req, res) => {
