@@ -16,3 +16,4 @@
 /* Brief + Tasks */
 .brief-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
 .brief-list li { border-left: 3px solid var(--accent, #2ba24a); padding: 2px 0 2px 12px; }
+#pack-list .row{margin:0 0 6px;flex-wrap:nowrap}#pack-list .row input[type=checkbox]{width:18px;min-width:18px;height:18px;flex:0 0 18px;padding:0;margin:0;accent-color:var(--green)}#pack-list .row strong{font-size:15px}
