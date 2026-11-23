@@ -14,19 +14,28 @@
 // - Actionable alerts survive: a verify/confirm/reset request is a direct
 //   ask and passes, even from an automated sender. A conditional security
 //   notice (\"if this was you, no action needed\") does not.
-const DIRECT_ASK = /\b(reply|respond|rsvp|let me know|get back to|confirm|submit|send (the|your|me|us)|sign|complete|fill (in|out)|register|pay|payment|invoice|approve|verify|reset|unlock|book|schedule|upload|action required|please (see|find|check|review|confirm|complete|fill)|(can|could|would) you)\b/i;
-const NO_ACTION_NEEDED = /no action (is )?(required|needed|necessary)|don'?t need to do anything|no further action|for your (information|records)|\bfyi\b/i;
+const DIRECT_ASK = /\b(reply|respond|rsvp|let me know|get back to|confirm|submit|send (the|your|me|us)|sign (the|a|an|your|this|up)|complete|fill (in|out)|register|pay|payment|invoice|approve|verify|reset|unlock|book|schedule|upload|action required|please (see|find|check|review|confirm|complete|fill)|(can|could|would) you)\b/i;
+const NO_ACTION_NEEDED = /no action (is )?(required|needed|necessary)|don['’]?t need to do anything|no further action|for your (information|records)|\bfyi\b/i;
+// Bulk mail markers (footer boilerplate). Bulk senders are not blocked:
+// their messages still become tasks for transactional asks (invoice due,
+// verify your account) or a date found in text; generic \"reply with
+// feedback\" newsletter intent does not.
+const BULK_MAIL = /\bunsubscribe\b|view (this|it) in (your )?browser|mailing list|manage (your )?(subscription|email preferences)/i;
+const TRANSACTIONAL_ASK = /\b(verify|confirm|reset|unlock|pay|payment|invoice|action required)\b/i;
 // Subjects of automated FYI notices; only demote when the text itself
 // confirms there is nothing to do, so a real ask under the same subject
 // (e.g. \"Security alert: confirm this was you\") still becomes a task.
 const FYI_NOTICE_SUBJECT = /security alert|new sign-?in|sign-?in (attempt|notification)|login alert|password (was )?changed|delivery status notification|undeliver(ed|able)|out of office|auto(matic)?[- ]?(reply|response)/i;
 
 function isActionableEvent(event, ex, request, summary) {
-  if (ex.requestedAction === 'reply' || ex.requestedAction === 'schedule') return true;
-  if (ex.deadline && Number.isFinite(Date.parse(ex.deadline))) return true;
   const subject = typeof event.subject === 'string' ? event.subject : '';
   const text = [subject, request, summary].filter(Boolean).join(' ');
   if (!text.trim()) return false;
+  const hasDeadline = Boolean(ex.deadline && Number.isFinite(Date.parse(ex.deadline)));
+  const body = [event.snippet, event.bodyText].filter((v) => typeof v === 'string').join(' ').slice(0, 4000);
+  if (BULK_MAIL.test(body) && !hasDeadline && !TRANSACTIONAL_ASK.test(text)) return false;
+  if (ex.requestedAction === 'reply' || ex.requestedAction === 'schedule') return true;
+  if (hasDeadline) return true;
   if (FYI_NOTICE_SUBJECT.test(subject) && NO_ACTION_NEEDED.test(text)) return false;
   if (NO_ACTION_NEEDED.test(text) && !DIRECT_ASK.test(text)) return false;
   return DIRECT_ASK.test(text);

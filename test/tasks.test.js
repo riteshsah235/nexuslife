@@ -109,6 +109,21 @@ test('plain asks without extractor intent still become tasks', () => {
   assert.equal(deriveTasks([ask], [], [], NOW).tasks.length, 1);
 });
 
+test('newsletter reply-intent is not a task, but a bulk transactional ask is', () => {
+  const newsletter = event('n6', {
+    subject: 'Technology News',
+    bodyText: 'Top stories this week. Reply with feedback! Unsubscribe from this mailing list at any time.',
+    extraction: { summary: 'GTA VI launch', request: 'Reply with your feedback', requestedAction: 'reply', deadline: null, injectionSuspected: false }
+  });
+  assert.equal(deriveTasks([newsletter], [], [], NOW).tasks.length, 0);
+  const invoice = event('n7', {
+    subject: 'Your invoice',
+    bodyText: 'Invoice attached. Unsubscribe from billing emails.',
+    extraction: { summary: 'Invoice for November', request: 'Please pay the attached invoice', requestedAction: 'review', deadline: '2026-11-28T09:00:00Z', injectionSuspected: false }
+  });
+  assert.equal(deriveTasks([invoice], [], [], NOW).tasks.length, 1);
+});
+
 test('extractor provenance is carried from the run record', () => {
   const runs = [{ id: 'r1', eventId: 'e1', userId: 'u1', steps: [{ name: 'extract', ok: true, extractor: 'groq' }] }];
   const { tasks } = deriveTasks([event('e1')], [], runs, NOW);
