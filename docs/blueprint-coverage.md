@@ -36,7 +36,7 @@ scope source; implementation substitutions below are explicit.
 - Install/UI: responsive light/dark web app, install affordance where supported,
   no private offline cache/push. No app-store distribution promise.
 - Reliability/evaluation: PostgreSQL/TLS/transactions, durable fair-owner queue,
-  backoff/cancellation, five regression/eval paths, quota accounting, bounded
+  backoff/cancellation, six regression/eval paths, quota accounting, bounded
   inference and pattern-redacted untrusted model inputs. Synthetic metrics do
   not establish independent accuracy, real draft acceptance or production SLA.
 - Maintenance: request/tick generation fencing, refresh/ingress/checkpoint
@@ -52,7 +52,7 @@ scope source; implementation substitutions below are explicit.
 - Live: graph-run/stage attribution for AI reservations, provider-reported tokens and
   measured provider request duration, exposed in Activity with daily quota alerts.
   Unknown usage keeps its full reservation. Older records are not backfilled;
-  costs, cache invalidation and batching remain incomplete.
+  financial cost tracing remains incomplete; encrypted retrieval-cache invalidation is live and local opt-in queue batching is pending publication.
 
 ## Latest published attachment capability
 
@@ -69,12 +69,11 @@ scope source; implementation substitutions below are explicit.
 - Live: Ledger reads raw saved body/subject/snippet rather than trusting generated amounts,
   preserves multiple exact amount spans, explicit ISO due/renewal/expiry dates and
   source-linked date checks on open. No guessed relative dates, transaction totals,
-  payment authority, saved finance index or timely notification promise. Underlying
-  mail remains unencrypted pending recovery, no separate Ledger copy is saved.
+  payment authority or timely notification promise. Underlying mail remains unencrypted pending recovery. Explicit owner-saved encrypted evidence snapshots are now live; see the later section.
 - Live: source review plans adapt a bounded review order to matching copied action lines
   and source dates, preserve conflicting dates and ask about missing outcomes/dates.
   No tasks, commitments, dependencies, model-selected tools or execution are created;
-  the original adaptive execution planner remains incomplete.
+  the original open-ended model planner remains incomplete; default-off finite v3 DAG selection is published, with hosted acceptance pending.
 - Live: owner-bound saved encrypted PDF pages join Knowledge source briefs, action lines
   and possible milestones with message/page/character proof. Read-only decrypt on
   request, no new Gmail read, model input or vector index.
@@ -113,18 +112,13 @@ These are remaining original outcomes, not permission blockers:
   input; general semantic embeddings/persistent encrypted vector retrieval and
   automatic context graph. Owner-created encrypted context/decision records and
   request-local sparse related-source retrieval are live, not general embeddings.
-- Broader network tracing, cache invalidation and low-priority
-  batching. Current graph stage timing plus attributed AI usage are partial
-  implementations, not financial cost tracing or production latency proof.
-- Explicit adaptive/bounded planning beyond fixed v1/v2 graphs and stronger
-  completeness/tone evaluation. No tool-capable model is introduced implicitly.
-- More complete finance/renewal parsing, linked due alerts and encrypted Ledger;
-  current matched amounts are unconfirmed and not transactions.
+- Broader network tracing and measured low-priority inference batching. Current graph stage timing, attributed AI usage and encrypted retrieval-cache invalidation are partial implementations. Local opt-in noon queue grouping is complete but unpublished, not combined inference requests, financial cost tracing or production latency proof.
+- General adaptive/model planning beyond finite v3 graphs and independently evaluated semantic reply quality. V3 is published default-off with hosted acceptance pending. A category-only advisory judge is staged locally default-off, without real calls or accuracy proof. No tool-capable model is introduced implicitly.
+- More complete finance/renewal parsing and timely linked due alerts. Explicit owner-saved encrypted Ledger evidence is live, with expanded amount-role/date templates; current matched amounts stay unconfirmed and are not transactions.
 - Per-worker credential/capability boundary and egress restrictions beyond
   current modules/read-only service shape. Shared server process is not an
   isolated-worker or least-IAM proof.
-- Structured audit/secret rotation and
-  incident/abuse operations. Passkeys now have optional existing-identity enrollment/login/removal;
+- Secured operational execution for audit/secret rotation and incident/abuse handling. A local tracked-text secret scan and rotation/incident checklist are implemented but unpublished; no production drill, credential rotation or operator runner is complete. Passkeys now have optional existing-identity enrollment/login/removal;
   original provider sign-in remains recovery. Real-device recovery acceptance
   remains unverified; never lock out the working identity path.
 - Hosted maintenance acceptance, secured operator runner, real-size performance
@@ -159,6 +153,15 @@ These are remaining original outcomes, not permission blockers:
   five-to-ten-person beta daily cycles, pen test, Google/CASA and legal/compliance
   review require independent evidence/humans. Author-written fixtures cannot
   complete those outcomes.
+
+## Current publication boundary, 24 November 2026
+
+Live revision e6a34c7 includes v3 code with activation off. Local descendants
+53e8c78 (temporary hosted acceptance), b289f18 (noon queue grouping), 2d35d51
+(advisory judge), a78a151 (callback capabilities) and the secret hygiene tranche
+are not published. A tested local feature is not a live feature. Scoped GitHub
+publication access is currently blocked; do not activate v3 or repeat the
+exhausted token UI without a new signal.
 
 ## Completion boundary
 
