@@ -136,7 +136,7 @@ async function loadStatus() {
   steps[2].innerHTML = '<span>03</span> ' + (live && !state.status.draftsEnabled ? 'Prepare reply text in app' : 'Prepare the draft');
   $('#panel-memory > .hint').textContent = live ? 'Memory entries stay in your private workspace and are available after sign-in.' : 'Personal memory entry is unavailable in the shared demo.';
   $('#approvals-hint').textContent = state.status.mode === 'live'
-    ? (state.status.draftsEnabled ? 'Prepared replies with source checks. Review before creating a Gmail draft. Nothing is sent.' : 'Read-only Gmail trial. Reply text stays in this app, not Gmail. Availability is checked only against a calendar file you import in Settings.')
+    ? (state.status.draftsEnabled ? 'Prepared replies with source checks. Review before creating a Gmail draft. Nothing is sent.' : 'Read-only Gmail trial. Reply text stays in this app, not Gmail. Availability uses primary Google Calendar free/busy when connected, or a current file import; otherwise it is marked not checked.')
     : 'Explore the workflow with sample mail and calendar data. Approvals record sample drafts only. Nothing goes to Gmail.';
   $('#memory-text').disabled = state.status.mode === 'demo' || !signedIn;
   $('#memory-form button').disabled = state.status.mode === 'demo' || !signedIn;

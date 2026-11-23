@@ -21,5 +21,5 @@ async function analyzePdfIsolated(base64) {
  if(extraction.injectionSuspected)return {quarantined:true,pages:parsed.pages,note:'PDF text was held back because it tried to direct the assistant. No checklist created.'};
  const lines=parsed.text.split(/\n|(?<=[.!?])\s+/).map(s=>s.trim()).filter(Boolean);
  const asks=lines.filter(s=>/\b(submit|review|complete|prepare|read|study|implement|test|check|deadline|due|please)\b/i.test(s)).slice(0,12).map(s=>redactForInference(s).slice(0,350));
- return {quarantined:false,pages:parsed.pages,summary:redactForInference(extraction.summary),checklist:asks,deadline:extraction.deadline,note:'Local text extraction only, not an attachment review or verified commitment. Dates and checklist lines are unconfirmed. Nothing is saved or sent to an AI provider. No OCR.'};
+ return {quarantined:false,pages:parsed.pages,summary:redactForInference(extraction.summary),checklist:asks,deadline:extraction.deadline,note:'Text extraction on the NexusLife server, not solely on your device, not an attachment review or verified commitment. Dates and checklist lines are unconfirmed. Nothing is saved or sent to an AI provider. No OCR.'};
 }
