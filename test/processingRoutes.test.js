@@ -65,3 +65,12 @@ test('budget status exposes only caller attempts, no deployment usage',async()=>
  const alice=await(await request('/api/processing','alice')).json();const bob=await(await request('/api/processing','bob')).json();
  assert.equal(alice.budget.attempts,1);assert.equal(bob.budget.attempts,0);assert.equal(alice.budget.limit,10);assert.equal(alice.budget.global,undefined);
 });
+
+test('hosted-style workflow check uses only an isolated fixed synthetic store',async()=>{
+ const beforeEvents=(await store.all('events')).length;const beforeRuns=(await store.all('runs')).length;
+ const r=await request('/api/processing/workflow-check','alice','POST',{bodyText:'Do not use this arbitrary input'});assert.equal(r.status,200);const d=await r.json();
+ assert.equal(d.ok,true);assert.equal(d.externalCalls,0);assert.equal(d.approvalCount,1);assert.equal(d.completed.length,6);assert.match(d.note,/temporary isolated JSON/);
+ assert.equal((await store.all('events')).length,beforeEvents);assert.equal((await store.all('runs')).length,beforeRuns);
+ assert.equal((await request('/api/processing/workflow-check','alice','POST',{})).status,429);
+ assert.equal((await request('/api/processing/workflow-check',null,'POST',{})).status,401);
+});
