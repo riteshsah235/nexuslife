@@ -16,29 +16,40 @@
 //   notice (\"if this was you, no action needed\") does not.
 const DIRECT_ASK = /\b(reply|respond|rsvp|let me know|get back to|confirm|submit|send (the|your|me|us)|sign (the|a|an|your|this|up)|complete|fill (in|out)|register|pay|payment|invoice|approve|verify|reset|unlock|book|schedule|upload|action required|please (see|find|check|review|confirm|complete|fill)|(can|could|would) you)\b/i;
 const NO_ACTION_NEEDED = /no action (is )?(required|needed|necessary)|don['’]?t need to do anything|no further action|for your (information|records)|\bfyi\b/i;
-// Bulk mail markers (footer boilerplate). Bulk senders are not blocked:
-// their messages still become tasks for transactional asks (invoice due,
-// verify your account) or a date found in text; generic \"reply with
-// feedback\" newsletter intent does not.
-const BULK_MAIL = /\bunsubscribe\b|view (this|it) in (your )?browser|mailing list|manage (your )?(subscription|email preferences)/i;
-const TRANSACTIONAL_ASK = /\b(verify|confirm|reset|unlock|pay|payment|invoice|action required)\b/i;
-// Subjects of automated FYI notices; only demote when the text itself
-// confirms there is nothing to do, so a real ask under the same subject
-// (e.g. \"Security alert: confirm this was you\") still becomes a task.
-const FYI_NOTICE_SUBJECT = /security alert|new sign-?in|sign-?in (attempt|notification)|login alert|password (was )?changed|delivery status notification|undeliver(ed|able)|out of office|auto(matic)?[- ]?(reply|response)/i;
+// Bulk/automated mail signals: footer boilerplate or a machine sender
+// address. Bulk senders are not blocked: their messages still become tasks
+// for transactional asks (invoice due, verify your account) or a date found
+// in text; generic \"reply with feedback\" newsletter intent does not.
+const BULK_MAIL = /\bunsubscribe\b|\bnewsletter\b|view (this|it) in (your )?browser|mailing list|manage (your )?(subscription|email preferences)/i;
+const AUTOMATED_SENDER = /(?:^|[._-])(no[-_]?reply|donotreply|mailer[-_]?daemon|postmaster|newsletter)(?:[._-]|@)/i;
+const AUTOMATED_LOCAL = /^(updates|news|notifications?|marketing|promo|bulk|list)@/i;
+const AUTOMATED_DOMAIN = /@(mail|email|e|news|promo|updates)\./i;
+// Transactional asks survive bulk demotion: these are real requests even
+// when they come from an automated address.
+const TRANSACTIONAL_ASK = /\b(verify|confirm|reset|unlock|pay|payment|invoice)\b|action required/i;
 
 function isActionableEvent(event, ex, request, summary) {
   const subject = typeof event.subject === 'string' ? event.subject : '';
   const text = [subject, request, summary].filter(Boolean).join(' ');
   if (!text.trim()) return false;
+  const from = typeof event.from === 'string' ? event.from : '';
+  const snippet = typeof event.snippet === 'string' ? event.snippet : '';
+  const body = typeof event.bodyText === 'string' ? event.bodyText : '';
   const hasDeadline = Boolean(ex.deadline && Number.isFinite(Date.parse(ex.deadline)));
-  const body = [event.snippet, event.bodyText].filter((v) => typeof v === 'string').join(' ').slice(0, 4000);
-  if (BULK_MAIL.test(body) && !hasDeadline && !TRANSACTIONAL_ASK.test(text)) return false;
+  // Strip no-action phrasing before looking for asks: \"no action required\"
+  // must not count as the ask \"action required\". Global: it can repeat.
+  const NO_ACTION_GLOBAL = new RegExp(NO_ACTION_NEEDED.source, 'gi');
+  const askText = text.replace(NO_ACTION_GLOBAL, '');
+  const transactional = TRANSACTIONAL_ASK.test(askText);
+  const bulk = AUTOMATED_SENDER.test(from) || AUTOMATED_LOCAL.test(from) || AUTOMATED_DOMAIN.test(from)
+    || BULK_MAIL.test(text) || BULK_MAIL.test(`${snippet} ${body}`);
+  // \"No action required\" demotes even past the ask list: that phrase
+  // itself contains \"action required\", so it must be checked first.
+  if (NO_ACTION_NEEDED.test(text) && !transactional) return false;
+  if (bulk && !transactional && !hasDeadline) return false;
   if (ex.requestedAction === 'reply' || ex.requestedAction === 'schedule') return true;
   if (hasDeadline) return true;
-  if (FYI_NOTICE_SUBJECT.test(subject) && NO_ACTION_NEEDED.test(text)) return false;
-  if (NO_ACTION_NEEDED.test(text) && !DIRECT_ASK.test(text)) return false;
-  return DIRECT_ASK.test(text);
+  return DIRECT_ASK.test(askText);
 }
 
 // A task exists for a processed message whose extraction establishes an

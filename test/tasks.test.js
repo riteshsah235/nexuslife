@@ -124,6 +124,24 @@ test('newsletter reply-intent is not a task, but a bulk transactional ask is', (
   assert.equal(deriveTasks([invoice], [], [], NOW).tasks.length, 1);
 });
 
+test('automated senders only produce tasks for transactional asks', () => {
+  const newsletterFromMachine = event('n8', {
+    subject: 'This week in tech', from: 'technology-newsletter@mail.beehiiv.com',
+    extraction: { summary: 'Big launch', request: 'by stopping freeway rides', requestedAction: 'schedule', deadline: null, injectionSuspected: false }
+  });
+  assert.equal(deriveTasks([newsletterFromMachine], [], [], NOW).tasks.length, 0);
+  const verifyFromMachine = event('n9', {
+    subject: 'Verify your email', from: 'noreply@example.firebaseapp.com',
+    extraction: { summary: 'Follow the link', request: 'Follow the link to verify your email address.', requestedAction: 'none', deadline: null, injectionSuspected: false }
+  });
+  assert.equal(deriveTasks([verifyFromMachine], [], [], NOW).tasks.length, 1);
+  const noActionFromMachine = event('n10', {
+    subject: 'You shared some Google Account data', from: 'noreply-accounts@google.com',
+    extraction: { summary: 'Sign-in summary email, no action required.', request: 'No action required.', requestedAction: 'none', deadline: null, injectionSuspected: false }
+  });
+  assert.equal(deriveTasks([noActionFromMachine], [], [], NOW).tasks.length, 0);
+});
+
 test('extractor provenance is carried from the run record', () => {
   const runs = [{ id: 'r1', eventId: 'e1', userId: 'u1', steps: [{ name: 'extract', ok: true, extractor: 'groq' }] }];
   const { tasks } = deriveTasks([event('e1')], [], runs, NOW);
