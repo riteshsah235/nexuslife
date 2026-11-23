@@ -32,7 +32,7 @@ import { deriveTasks, briefAvailability, buildBrief } from './tasks.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest':'application/manifest+json', '.json': 'application/json', '.ico': 'image/x-icon' };
 
 const config = loadConfig();
 setLocalTimezone(config.userTimezone);

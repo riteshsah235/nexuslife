@@ -24,6 +24,10 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 
 **Still disconnected:** Calendar writes, Gmail draft writing, email sending, payments and other integrations. Sending is disabled at startup and there is no mail-send implementation. Reply suggestions stay inside NexusLife. Live Google Calendar free/busy is optional (below) and read-only. Without it, availability is checked only against a calendar file you import, when you provide one. No public Google-audience change or identity merging is included.
 
+## Home-screen installation
+
+A web manifest and icons support browser home-screen installation where available. The install button appears only when the browser offers it; Safari users use Share, Add to Home Screen. Internet and sign-in remain required. The service worker has no fetch handler or cache storage, no private offline cache, no push permission and no scheduled background work. Offline status is an advisory; previously visible content may be stale. This is not guaranteed App Store distribution or continuous automation.
+
 ## Knowledge search
 
 Knowledge offers private keyword retrieval across at most the latest 500 saved messages and 200 editable memories, with up to 20 matches. Every query word must match. Mail results link to saved source snapshots; memories can be edited in Memory. Suspicious messages are excluded. Search runs on the app server, queries are not saved or sent to a model, and excerpts use pattern redaction rather than full anonymisation. It is not semantic/pgvector search, web research, a complete inbox index, or proof a fact is current.
