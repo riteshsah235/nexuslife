@@ -19,6 +19,11 @@ export class PgStore {
     await this.query(`CREATE INDEX IF NOT EXISTS documents_tenant_idx ON documents (collection, (doc->>'userId'))`);
     await this.query('CREATE INDEX IF NOT EXISTS documents_lookup_idx ON documents USING gin (doc jsonb_path_ops)');
   }
+  async scanAfter(name,afterOrdinal=0,limit=25) {
+    if(!Number.isSafeInteger(afterOrdinal)||afterOrdinal<0||!Number.isSafeInteger(limit)||limit<1||limit>50)throw new Error('Invalid bounded scan');
+    const {rows}=await this.query('SELECT doc, ordinal::text AS cursor FROM documents WHERE collection = $1 AND ordinal > $2 ORDER BY ordinal LIMIT $3',[name,afterOrdinal,limit]);
+    return rows.map(r=>({doc:r.doc,cursor:Number(r.cursor)}));
+  }
   async all(name) {
     const { rows } = await this.query('SELECT doc FROM documents WHERE collection = $1 ORDER BY ordinal', [name]);
     return rows.map(r => r.doc);

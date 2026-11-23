@@ -45,12 +45,11 @@ candidate. A missing key or invalid envelope aborts the entire transaction.
 Decrypting back to legacy documents is an explicit reversal and restores
 plaintext, so it is not a privacy-preserving rollback.
 
-This implementation scans the selected collections and holds the existing
+The full-transaction helper scans the selected collections and holds the existing
 exclusive mutation lock. It is appropriate for small isolated acceptance data,
 not an approved production migration procedure. Do not run it against live
 records at this stage. A live rollout still needs a secured backup/restore
-exercise, complete key inventory, bounded batch/cursor design with crash
-recovery, maintenance/write coordination, performance checks, and an audited
+exercise, complete key inventory, maintenance/write coordination, performance checks, and an audited
 server integration. A revert to older code cannot read ciphertext. Preserve a
 compatible reader throughout any future rollback. Do not alter live claims
 before migration and restart checks pass.
@@ -71,3 +70,19 @@ continuity, the fixed graph adapter, and database close/reopen.
 These tests do not prove production migration safety, independent security
 review, distributed throughput, backup erasure, provider retention or any
 regulatory compliance target. No real private message is copied into fixtures.
+
+## Bounded migration prototype
+
+`rewriteContentBatch` adds a maximum 50-record batch with PostgreSQL ordinal
+cursor and durable definition-bound checkpoint. Records and checkpoint commit
+in the same transaction. Repeating a completed migration returns its checkpoint;
+a changed direction or invalid checkpoint fails closed. A reversal uses a new
+migration ID. No private message text or encryption key goes into checkpoints.
+It is still offline library code, not wired into a live route or startup.
+
+This does not coordinate concurrent writers. Stop all legacy plaintext writers
+and use a compatible reader/writer during the whole maintenance window. Records
+inserted into a collection after its cursor has completed are outside that pass.
+The caller must check all protected rows after completion before claiming that
+migration finished. Crash-resume tests establish checkpoint behavior, not a
+production backup, maintenance or independent acceptance procedure.

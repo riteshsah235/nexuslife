@@ -70,3 +70,26 @@ test('ciphertext and wrapped keys survive database close/reopen with exact paylo
  const open=async()=>{const d=new PGlite(dir);const r=new PgStore((q,p)=>d.query(q,p),f=>d.transaction(tx=>f((q,p)=>tx.query(q,p))));await r.ensureSchema();return {d,r,s:new ContentStore(r,new CryptoBox('f'.repeat(64)),{writeEncrypted:true})};};
  let a;try{a=await open();const b=new CryptoBox('f'.repeat(64));await a.r.insert('users',{id:'u',wrappedDek:b.wrapDek(b.generateDek())});await a.s.insert('events',{id:'e',userId:'u',bodyText:'reopen private',nested:{x:42}});await a.d.close();a=await open();assert.deepEqual(await a.s.get('events','e'),{id:'e',userId:'u',bodyText:'reopen private',nested:{x:42}});assert.ok(!JSON.stringify(await a.r.all('events')).includes('reopen private'));}finally{if(a)await a.d.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('bounded migration checkpoints resume, reject direction changes and reverse without data loss',async()=>{
+ const {rewriteContentBatch}=await import('../src/contentStore.js');
+ const before=await store.all('events');let state;
+ for(let i=0;i<100;i++){state=await rewriteContentBatch(raw,box,{migrationId:'content-test-forward',encrypt:true,batchSize:1});if(state.done)break;}
+ assert.equal(state.done,true);assert.deepEqual(await store.all('events'),before);
+ assert.deepEqual(await rewriteContentBatch(raw,box,{migrationId:'content-test-forward',encrypt:true}),state);
+ await assert.rejects(rewriteContentBatch(raw,box,{migrationId:'content-test-forward',encrypt:false}),/mismatch/);
+ for(let i=0;i<100;i++){state=await rewriteContentBatch(raw,box,{migrationId:'content-test-back',encrypt:false,batchSize:2});if(state.done)break;}
+ assert.equal(state.done,true);assert.deepEqual(await raw.all('events'),before);
+});
+test('a failed migration batch rolls back its ciphertext and checkpoint together',async()=>{
+ const {rewriteContentBatch}=await import('../src/contentStore.js');
+ await raw.insert('events',{id:'batch-keyless',userId:'absent',bodyText:'synthetic only'});const before=await raw.all('events');
+ await assert.rejects(rewriteContentBatch(raw,box,{migrationId:'content-test-failure',encrypt:true,batchSize:50}),/key/);
+ assert.deepEqual(await raw.all('events'),before);assert.equal(await raw.get('contentMigrations','content-test-failure'),null);
+ await raw.remove('events',d=>d.id==='batch-keyless');
+});
+test('bounded scan caps batch size and a corrupt checkpoint fails closed',async()=>{
+ const {rewriteContentBatch}=await import('../src/contentStore.js');
+ await assert.rejects(raw.scanAfter('events',0,51),/bounded/);await assert.rejects(raw.scanAfter('events',-1,1),/bounded/);
+ await raw.insert('contentMigrations',{id:'content-corrupt',version:1,encrypt:true,collectionIndex:0,cursor:-1,rewritten:0,done:false});
+ await assert.rejects(rewriteContentBatch(raw,box,{migrationId:'content-corrupt',encrypt:true}),/checkpoint/);
+});

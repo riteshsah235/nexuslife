@@ -84,3 +84,28 @@ export async function rewriteContent(store,box,{encrypt,collections=CONTENT_COLL
   return {rewritten,encrypted:encrypt};
  });
 }
+
+// Bounded, resumable offline alternative. Every batch and its checkpoint commit
+// together. Call only during coordinated maintenance with compatible readers.
+export async function rewriteContentBatch(store,box,{migrationId,encrypt,batchSize=25}={}){
+ if(typeof migrationId!=='string'||!/^content-[a-z0-9-]{1,80}$/.test(migrationId)||typeof encrypt!=='boolean'||!Number.isInteger(batchSize)||batchSize<1||batchSize>50)throw Error('Explicit bounded migration parameters required');
+ return store.mutate(async raw=>{
+  if(!raw.scanAfter||!raw.replace)throw Error('Transactional bounded store required');
+  let state=await raw.get('contentMigrations',migrationId);
+  if(state&&(state.version!==1||state.encrypt!==encrypt))throw Error('Migration definition mismatch');
+  if(state&&(!Number.isInteger(state.collectionIndex)||state.collectionIndex<0||state.collectionIndex>CONTENT_COLLECTIONS.length||!Number.isSafeInteger(state.cursor)||state.cursor<0||!Number.isSafeInteger(state.rewritten)||state.rewritten<0||typeof state.done!=='boolean'||state.done!==(state.collectionIndex===CONTENT_COLLECTIONS.length)))throw Error('Invalid migration checkpoint');
+  if(state?.done)return state;
+  state=state||{id:migrationId,version:1,encrypt,collectionIndex:0,cursor:0,rewritten:0,done:false};
+  const reader=new ContentStore(raw,box);const writer=new ContentStore(raw,box,{writeEncrypted:encrypt});
+  const name=CONTENT_COLLECTIONS[state.collectionIndex];
+  if(!name)throw Error('Invalid migration checkpoint');
+  const rows=await raw.scanAfter(name,state.cursor,batchSize);
+  for(const row of rows){
+   const doc=await reader.decode(name,row.doc);const replacement=await writer.encode(name,doc);
+   await reader.decode(name,replacement);await raw.replace(name,doc.id,replacement);
+   state={...state,cursor:row.cursor,rewritten:state.rewritten+1};
+  }
+  if(rows.length<batchSize)state={...state,collectionIndex:state.collectionIndex+1,cursor:0,done:state.collectionIndex+1===CONTENT_COLLECTIONS.length};
+  await raw.upsertBy('contentMigrations',{id:migrationId},state);return state;
+ });
+}
