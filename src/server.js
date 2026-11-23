@@ -532,6 +532,14 @@ route('GET', '/api/tasks', async (req, res) => {
   json(res, 200, { ...result, note: 'Tasks are read from messages you already synced. Deadlines come from message text and are unconfirmed until you check the source. Nothing here is a commitment.' });
 });
 
+route('GET', '/api/ledger', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const events = await store.findBy('events', { userId: session.userId });
+  const { deriveLedger } = await import('./ledger.js');
+  const result = deriveLedger(events);
+  json(res, 200, { ...result, note: 'Read from messages you already synced. An amount here is text found in a message, not a verified transaction. No totals: synced mail is not a complete record of spending.' });
+});
+
 route('POST', '/api/tasks/:id/state', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
   if (session.userId === DEMO_USER) return json(res, 403, { error: 'The shared sample workspace cannot keep personal task states. Sign in to a private workspace first.' });

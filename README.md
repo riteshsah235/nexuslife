@@ -16,7 +16,8 @@ A private inbox-review workspace. Read a message, prepare reply text, review the
 - Light/dark theme independent of API loading, saved locally, with accessible labels, system preference fallback and responsive account controls.
 - An append-only hash-chained audit record. Each account can see only its own entries. The account view is not a claim that a partial excerpt independently proves the whole chain.
 - A **Tasks** view read from messages the workspace already synced: the request line, an optional date found in the message text, and the source message. A parsed date is labelled **unconfirmed** until the user checks the source; no date is ever invented, and messages held back as suspicious never become tasks. A message becomes a task only when it asks for something: reply/schedule intent, a date found in text, or a direct ask (confirm, submit, pay, review the attached) in the content. Informational mail, newsletters and \"no action needed\" notices stay out, while genuine actionable alerts (verify, confirm, reset) are kept. Bulk and automated mail (footer boilerplate or machine sender addresses like no-reply@ or @mail.*) is demoted unless it carries a transactional ask or a date; no sender is ever blocked outright. Marking done or dismissed only changes this list. Task states are per-workspace; the shared sample workspace cannot store them.
-- An on-open **Brief** page: pending review cards, extracted dates that are overdue or due within 48 hours, today's busy and free windows when a calendar source is connected, and the last background job. It is generated when the page is opened and shows that timestamp. It is **not** a scheduled morning delivery, and it commits to nothing.
+- An on-open **Brief** page: pending review cards, open tasks with the count of actual extracted dates kept separate (a date-less task never appears under "dates found"), today's busy and free windows when a calendar source is connected, and the last background job. It is generated when the page is opened and shows that timestamp. It is **not** a scheduled morning delivery, and it commits to nothing.
+- A **Ledger** view of payment-related messages in synced mail. An amount shown is the exact text found in the message, labelled **unconfirmed**, never a parsed or verified figure. No totals are computed: synced mail is not a complete record of spending. Payment-looking mail held back as suspicious is counted, not listed.
 - Durable PostgreSQL data with verified TLS, bounded connection pool and query timeouts. Existing working Gmail grants are preserved during identity-only login.
 
 **Still disconnected:** Calendar writes, Gmail draft writing, email sending, payments and other integrations. Sending is disabled at startup and there is no mail-send implementation. Reply suggestions stay inside NexusLife. Live Google Calendar free/busy is optional (below) and read-only. Without it, availability is checked only against a calendar file you import, when you provide one. No public Google-audience change or identity merging is included.
@@ -120,6 +121,7 @@ src/cryptoBox.js      Envelope encryption helpers
 src/audit.js          Hash-chained audit records
 src/orchestrator.js   Policy, extraction, verification and review workflow
 src/tasks.js          Read-only task derivation and on-open briefing, with unconfirmed-date rules
+src/ledger.js         Read-only ledger of payment mentions, unconfirmed amounts, no totals
 src/workQueue.js      Durable owner-scoped claims, leases, retries and cancellation
 src/processing.js     Read-only handlers, workspace consent and awake-only scheduling
 src/llm/provider.js   Fixed-endpoint, tool-free Groq requests and redaction
@@ -142,6 +144,7 @@ test/                 Unit, HTTP isolation, OAuth fixture and Postgres tests
 | POST | `/api/processing/test` | Bounded, fixed synthetic real-AI check; no inbox input |
 | GET | `/api/approvals`, `/api/events`, `/api/runs` | Current user's workspace records |
 | GET | `/api/tasks` | Tasks derived from the current user's synced messages |
+| GET | `/api/ledger` | Payment-related entries derived from the current user's synced messages |
 | POST | `/api/tasks/:id/state` | Mark an owned task open, done or dismissed; refused in the shared sample workspace |
 | GET | `/api/brief` | On-open briefing for the current user: pending cards, upcoming extracted dates, availability, last job |
 | POST | `/api/approvals/:id/approve` | Disabled for Gmail writes in this read-only trial |

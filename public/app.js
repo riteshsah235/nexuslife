@@ -44,6 +44,7 @@ async function loadTab() {
   try {
     if (state.tab === 'brief') await loadBrief();
     if (state.tab === 'tasks') await loadTasks();
+    if (state.tab === 'ledger') await loadLedger();
     if (state.tab === 'approvals') await loadApprovals();
     if (state.tab === 'activity') await loadActivity();
     if (state.tab === 'audit') await loadAudit();
@@ -296,6 +297,27 @@ async function loadBrief() {
 }
 
 // ---------- tasks ----------
+// ---------- ledger ----------
+async function loadLedger() {
+  if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut('#ledger-list');
+  const data = await api('/api/ledger');
+  $('#ledger-count').textContent = data.entries.length ? data.entries.length + ' found' : '';
+  const list = $('#ledger-list');
+  const notes = [];
+  if (data.withoutAmount) notes.push(`${data.withoutAmount} payment-related message${data.withoutAmount === 1 ? '' : 's'} had no readable amount and ${data.withoutAmount === 1 ? 'is' : 'are'} not listed.`);
+  if (data.quarantined) notes.push(`${data.quarantined} payment-looking message${data.quarantined === 1 ? ' was' : 's were'} held back as suspicious.`);
+  if (!data.entries.length) {
+    list.innerHTML = `<div class="empty"><strong>No payment mentions yet.</strong><p>${state.status?.mode === 'demo' ? 'Run the sample inbox and payment-looking sample mail will appear here.' : 'Sync your inbox. When a synced message mentions a payment with a readable amount, it appears here.'}</p>${notes.length ? `<p class="hint">${esc(notes.join(' '))}</p>` : ''}</div>`;
+    return;
+  }
+  list.innerHTML = data.entries.map((e) => `<div class="card">
+    <div class="card-head"><span class="sender-avatar" aria-hidden="true">${esc((e.source?.from || 'N').charAt(0).toUpperCase())}</span><div><h4>${esc(e.amountText)} <span class="flag info">unconfirmed amount</span></h4>
+    <div class="meta">${esc(e.source?.from || '')}${e.source?.date ? ' · ' + esc(fmtTime(e.source.date)) : ''}</div></div></div>
+    <p>${esc(e.label)}</p>
+    <div class="source"><strong>From</strong> ${e.source?.demo ? 'sample message' : 'message'}: ${esc(e.source?.subject || '(no subject)')}</div>
+  </div>`).join('') + (notes.length ? `<p class="hint">${esc(notes.join(' '))}</p>` : '');
+}
+
 async function loadTasks() {
   if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut('#task-list');
   const data = await api('/api/tasks');
