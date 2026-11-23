@@ -43,16 +43,22 @@ scope source; implementation substitutions below are explicit.
   fencing,503 pause behavior and deferred startup recovery are wired. No real
   production pause or restore drill has been run.
 
-## Current local integration, awaiting publication
+## Recent integrated features
 
-- A combined brief over saved mail, temporary pasted notes and bounded PDF pages,
+- Live: a combined brief over saved mail, temporary pasted notes and bounded PDF pages,
   with copied opening summaries, excerpts, page/character locations and possible
   milestones. No new provider reads, model calls, saved documents or commitments.
   This closes the disconnected-input gap, not semantic retrieval or full planning.
-- Graph-run/stage attribution for AI reservations, provider-reported tokens and
+- Live: graph-run/stage attribution for AI reservations, provider-reported tokens and
   measured provider request duration, exposed in Activity with daily quota alerts.
   Unknown usage keeps its full reservation. Older records are not backfilled;
   costs, Calendar timing, cache invalidation and batching remain incomplete.
+
+## Current local work, not yet published
+
+- On-demand saved-message PDF review, provider metadata binding, bounded streaming
+  download and isolated parsing, with full-document quarantine and page locations.
+  Not automatic extraction at sync, no saved PDF text and no model input.
 
 ## Staged engineering, not enabled for real owners
 

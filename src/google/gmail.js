@@ -28,7 +28,8 @@ function header(headers, name) {
 
 function decodeBody(part) {
   if (!part) return '';
-  if (part.body && part.body.data) {
+  if(part.filename)return '';
+  if (['text/plain','text/html'].includes(part.mimeType) && part.body && part.body.data) {
     return Buffer.from(part.body.data.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
   }
   for (const sub of part.parts || []) {
@@ -47,7 +48,7 @@ function decodeBody(part) {
 function listAttachments(part, out = []) {
   if (!part) return out;
   if (part.filename && part.body && part.body.attachmentId) {
-    out.push({ filename: part.filename, mimeType: part.mimeType, size: part.body.size || 0 });
+    out.push({ filename: part.filename, mimeType: part.mimeType, size: part.body.size || 0, attachmentId:part.body.attachmentId,partId:part.partId });
   }
   for (const sub of part.parts || []) listAttachments(sub, out);
   return out;
@@ -86,3 +87,18 @@ export async function createDraft(accessToken, { to, subject, bodyText, threadId
   return gfetch(accessToken, '/drafts', { method: 'POST', body: JSON.stringify({ message }) });
 }
 
+
+// Read only a provider-bound attachment. The body is bounded while streaming,
+// before JSON/base64 allocation and before the isolated PDF parser sees it.
+export async function getPdfAttachment(accessToken,messageId,attachmentId){
+ if(!/^[A-Za-z0-9_-]{1,500}$/.test(messageId)||!/^[A-Za-z0-9_-]{1,1000}$/.test(attachmentId))throw Error('Invalid attachment source');
+ const response=await fetch(`${BASE}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,{headers:{authorization:`Bearer ${accessToken}`},redirect:'error',signal:AbortSignal.timeout(30000)});
+ if(!response.ok)throw Error('Attachment unavailable from Gmail');
+ const declared=Number(response.headers.get('content-length'));if(declared>700000)throw Error('Attachment response exceeds size limit');
+ const reader=response.body?.getReader();if(!reader)throw Error('Attachment response unavailable');let chunks=[],size=0;
+ try{while(true){const{done,value}=await reader.read();if(done)break;size+=value.length;if(size>700000)throw Error('Attachment response exceeds size limit');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}
+ let data;try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw Error('Invalid attachment response');}
+ if(!Number.isInteger(data.size)||data.size<1||data.size>512000||typeof data.data!=='string'||data.data.length>684000||!/^[A-Za-z0-9_-]+={0,2}$/.test(data.data))throw Error('Attachment exceeds text-only PDF limits');
+ const bytes=Buffer.from(data.data,'base64url');if(bytes.length!==data.size||!bytes.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('Attachment is not a supported PDF');
+ return bytes;
+}

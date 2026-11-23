@@ -553,7 +553,25 @@ route('GET', '/api/source/:id', async (req,res) => {
   const session = await requireSession(req,res); if (!session) return;
   const event = await store.get('events',req.params.id);
   if (!event || event.userId !== session.userId) return json(res,404,{error:'not found'});
-  json(res,200,{subject:event.subject,from:event.from,date:event.date,demo:Boolean(event.demo),body:event.bodyText || event.snippet || '',note:'Saved snapshot from your last sync, not a live booking, verified sender identity or current message state. Attachments are not opened here.'});
+  json(res,200,{subject:event.subject,from:event.from,date:event.date,demo:Boolean(event.demo),body:event.bodyText || event.snippet || '',attachments:(event.attachments||[]).map((a,index)=>({index,filename:a.filename,mimeType:a.mimeType,size:a.size,reviewable:a.mimeType==='application/pdf'&&Number.isSafeInteger(a.size)&&a.size>0&&a.size<=512000})),note:'Saved snapshot from your last sync, not a live booking, verified sender identity or current message state. PDF attachments are read only when you choose Review PDF below. Other attachments stay unopened.'});
+});
+
+route('POST','/api/source/:id/attachments/:index/review',async(req,res)=>{
+ const session=await requireSession(req,res);if(!session)return;
+ const event=await store.get('events',req.params.id);
+ if(!event||event.userId!==session.userId)return json(res,404,{error:'not found'});
+ if(session.userId===DEMO_USER||!/^\d{1,2}$/.test(req.params.index))return json(res,400,{error:'Unsupported attachment source'});
+ if(limited(req,'attachment-pdf',3))return json(res,429,{error:'Wait a minute before reviewing another PDF'});
+ const connection=(await store.findBy('connections',{userId:session.userId,provider:'google',status:'active'}))[0];
+ if(!connection?.scopes?.includes('https://www.googleapis.com/auth/gmail.readonly'))return json(res,409,{error:'Connect the owning read-only Gmail account first'});
+ const checkActive=async()=>{
+  const fresh=await store.get('connections',connection.id),source=await store.get('events',event.id);
+  if(fresh?.status!=='active'||fresh.userId!==session.userId||!fresh.scopes?.includes('https://www.googleapis.com/auth/gmail.readonly')||source?.userId!==session.userId||JSON.stringify([source.externalId,source.threadId,source.attachments])!==JSON.stringify([event.externalId,event.threadId,event.attachments]))throw Error('Attachment source or connection changed');
+ };
+ try{const {reviewSavedPdf}=await import('./attachmentReview.js');let token;
+  const result=await reviewSavedPdf({event,userId:session.userId,index:Number(req.params.index),checkActive,getMessage:async id=>{token=await liveAccessToken(session.userId);if(!token)throw Error('Gmail connection unavailable');await checkActive();return gmail.getMessage(token,id);},getAttachment:(id,aid)=>gmail.getPdfAttachment(token,id,aid)});
+  json(res,200,result);
+ }catch(err){if(err instanceof MaintenanceFenced)throw err;json(res,400,{error:String(err.message||'PDF unavailable')});}
 });
 
 route('GET','/api/source/:id/checklist',async(req,res)=>{
