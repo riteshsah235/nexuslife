@@ -46,6 +46,7 @@ async function loadTab() {
     if (state.tab === 'tasks') await loadTasks();
     if (state.tab === 'ledger') await loadLedger();
     if (state.tab === 'packs') await loadPacks();
+    if (state.tab === 'privacy') loadPrivacy();
     if (state.tab === 'approvals') await loadApprovals();
     if (state.tab === 'activity') await loadActivity();
     if (state.tab === 'audit') await loadAudit();
@@ -299,17 +300,18 @@ async function loadBrief() {
 }
 
 // ---------- tasks ----------
+function sourceLink(id) { return id ? `<a href="/source.html?id=${encodeURIComponent(id)}" target="_blank" rel="noopener">View saved source message</a>` : ''; }
 // ---------- packs ----------
 function renderPackOutput(id, out) {
   if (!out) return '';
   if (id === 'study-planner') {
     if (!out.plan.length) return `<div class="empty"><strong>No dated tasks to plan around.</strong><p>${out.undatedOpen ? `${out.undatedOpen} open task${out.undatedOpen === 1 ? ' has' : 's have'} no date found in text.` : 'No open tasks from synced mail.'}</p></div>`;
-    return `<p class="hint">${esc(out.note)}</p>` + out.plan.map((p) => `<div class="card"><div class="card-head"><div><h4>${esc(p.title)}</h4><div class="meta">${esc(p.source?.subject || '')}</div></div></div><p><span class="flag ${p.overdue ? 'warn' : 'info'}">${p.overdue ? 'possibly past its date' : p.daysLeft === 0 ? 'date found is today' : `${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'} left`} </span> <span class="meta">date found in text: ${esc(fmtTime(p.deadline))} (unconfirmed)</span></p></div>`).join('');
+    return `<p class="hint">${esc(out.note)}</p>` + out.plan.map((p) => `<div class="card"><div class="card-head"><div><h4>${esc(p.title)}</h4><div class="meta">${esc(p.source?.subject || '')}</div><p>${sourceLink(p.eventId)}</p></div></div><p><span class="flag ${p.overdue ? 'warn' : 'info'}">${p.overdue ? 'possibly past its date' : p.daysLeft === 0 ? 'date found is today' : `${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'} left`} </span> <span class="meta">date found in text: ${esc(fmtTime(p.deadline))} (unconfirmed)</span></p></div>`).join('');
   }
   if (id === 'travel-parser') {
     const notes = out.quarantined ? `<p class="hint">${out.quarantined} travel-looking message${out.quarantined === 1 ? ' was' : 's were'} held back as suspicious.</p>` : '';
     if (!out.entries.length) return `<div class="empty"><strong>No travel bookings found.</strong><p>When synced mail carries a ticket, PNR or booking confirmation, it appears here.</p></div>${notes}`;
-    return `<p class="hint">${esc(out.note)}</p>` + out.entries.map((e) => `<div class="card"><div class="card-head"><div><h4>${esc(e.kind === 'stay' ? 'Stay' : e.kind.charAt(0).toUpperCase() + e.kind.slice(1))} ${e.refText ? `<span class="flag info">${esc(e.refText)}</span>` : ''}</h4><div class="meta">${esc(e.source.from)}${e.source.date ? ' · ' + esc(fmtTime(e.source.date)) : ''}</div></div></div><p>${esc(e.source.subject)}${e.routeText ? `<br><span class="meta">route text found: ${esc(e.routeText)}</span>` : ''}</p></div>`).join('') + notes;
+    return `<p class="hint">${esc(out.note)}</p>` + out.entries.map((e) => `<div class="card"><div class="card-head"><div><h4>${esc(e.kind === 'stay' ? 'Stay' : e.kind.charAt(0).toUpperCase() + e.kind.slice(1))} ${e.refText ? `<span class="flag info">${esc(e.refText)}</span>` : ''}</h4><div class="meta">${esc(e.source.from)}${e.source.date ? ' · ' + esc(fmtTime(e.source.date)) : ''}</div></div></div><p>${esc(e.source.subject)}${e.routeText ? `<br><span class="meta">route text found: ${esc(e.routeText)}</span>` : ''}</p><p>${sourceLink(e.eventId)}</p></div>`).join('') + notes;
   }
   return '';
 }
@@ -345,7 +347,7 @@ async function loadLedger() {
     <div class="card-head"><span class="sender-avatar" aria-hidden="true">${esc((e.source?.from || 'N').charAt(0).toUpperCase())}</span><div><h4>${esc(e.amountText)} <span class="flag info">unconfirmed amount</span></h4>
     <div class="meta">${esc(e.source?.from || '')}${e.source?.date ? ' · ' + esc(fmtTime(e.source.date)) : ''}</div></div></div>
     <p>${esc(e.label)}</p>
-    <div class="source"><strong>From</strong> ${e.source?.demo ? 'sample message' : 'message'}: ${esc(e.source?.subject || '(no subject)')}</div>
+    <div class="source"><strong>From</strong> ${e.source?.demo ? 'sample message' : 'message'}: ${esc(e.source?.subject || '(no subject)')}<p>${sourceLink(e.eventId)}</p></div>
   </div>`).join('') + (notes.length ? `<p class="hint">${esc(notes.join(' '))}</p>` : '');
 }
 
@@ -559,3 +561,16 @@ document.querySelectorAll('[data-open-settings]').forEach(b => b.addEventListene
   } else showSignedOut();
   setInterval(() => { if (state.tab === 'approvals' && state.status?.signedIn && !document.hidden) loadApprovals().catch(() => {}); }, 20000);
 })();
+
+function loadPrivacy() {
+  const el = $('#privacy-controls');
+  if (!state.status?.signedIn || state.status.mode === 'demo') { el.innerHTML = '<p>Sign in to a private workspace to export or remove your data. These controls are disabled in the sample workspace.</p>'; return; }
+  el.innerHTML = `<h3>Export your workspace</h3><p>The download contains private synced mail, memories, tasks and review cards. Store it securely. It excludes login sessions, OAuth tokens and encryption keys. This is not an importable backup.</p><a class="login-link" href="/api/workspace/export" download>Download private JSON export</a><h3>Delete app workspace</h3><p>This removes active workspace data and all app sessions, not your external accounts. Audit history and provider-managed backups may remain. Sign in within the last ten minutes, disable hourly processing and wait for running jobs first. Export before deleting if you want a copy.</p><form id="delete-workspace-form"><label for="delete-email">Workspace email</label><input id="delete-email" type="email" required autocomplete="off"><label for="delete-confirmation">Type DELETE MY WORKSPACE</label><input id="delete-confirmation" required autocomplete="off"><button class="danger ghost" type="submit">Delete app workspace</button></form><p id="delete-result" role="status" aria-live="polite"></p>`;
+  $('#delete-workspace-form').addEventListener('submit',async e=>{
+    e.preventDefault();
+    if (!confirm('Permanently remove active data from this app workspace? External accounts and audit history are not deleted.')) return;
+    const button=e.target.querySelector('button');button.disabled=true;
+    try {const r=await api('/api/workspace',{method:'DELETE',body:JSON.stringify({email:$('#delete-email').value,confirmation:$('#delete-confirmation').value})});$('#delete-result').textContent=r.note;e.target.remove();}
+    catch(err){$('#delete-result').textContent=err.message;button.disabled=false;}
+  });
+}

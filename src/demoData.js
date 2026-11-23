@@ -92,11 +92,27 @@ export function demoEvents(userId) {
       participants: ['billing@streamflix.example.com'],
       subject: 'Invoice: your subscription renewal',
       date: new Date().toISOString(),
-      snippet: 'Your subscription renews soon. Amount due: 649.00 INR.',
-      bodyText: `Your subscription renews on ${new Date(daysFromNow(6)).toUTCString()}.\nAmount due: 649.00 INR. Card ending 4242 will be charged. OTP for support calls is 882211.\n\nQuestions? Reply to this email.\n\nStreamflix Billing\nbilling@streamflix.example.com`,
+      snippet: 'Your subscription renews soon. Amount due: INR 649.00.',
+      bodyText: `Your subscription renews on ${new Date(daysFromNow(6)).toUTCString()}.\nAmount due: INR 649.00. Card ending 4242 will be charged. OTP for support calls is 882211.\n\nQuestions? Reply to this email.\n\nStreamflix Billing\nbilling@streamflix.example.com`,
       attachments: [{ filename: 'invoice-1042.pdf', mimeType: 'application/pdf', size: 31200 }],
       receivedAt: new Date().toISOString(),
       status: 'new',
+    },
+    {
+      id: 'demo-msg-006', userId, source: 'demo', demo: true,
+      externalId: 'demo-msg-006', from: 'tickets@example.invalid', fromName: 'Sample Airline',
+      participants: ['tickets@example.invalid'], subject: '[SAMPLE] Flight booking confirmation',
+      date: new Date().toISOString(), receivedAt: new Date().toISOString(), status: 'new',
+      snippet: 'Synthetic flight example. PNR: DEMO42. Route DEL -> BOM. No real ticket.',
+      bodyText: 'Synthetic flight example. PNR: DEMO42. Route DEL -> BOM. No real ticket.', attachments: []
+    },
+    {
+      id: 'demo-msg-007', userId, source: 'demo', demo: true,
+      externalId: 'demo-msg-007', from: 'study@example.invalid', fromName: 'Sample Tutor',
+      participants: ['study@example.invalid'], subject: '[SAMPLE] Assignment checklist',
+      date: new Date().toISOString(), receivedAt: new Date().toISOString(), status: 'new',
+      snippet: 'Please submit the sample assignment. This is synthetic practice data.',
+      bodyText: `Please submit the sample assignment. Deadline is ${daysFromNow(3).slice(0,10)}. This is synthetic practice data.`, attachments: []
     },
   ];
 }

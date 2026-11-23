@@ -23,17 +23,17 @@ export const PENDING_PACKS = [
   {
     id: 'scout-briefs',
     name: 'Pre-meeting briefs',
-    reason: 'The Google Calendar connection is read-only free/busy: it shows when you are busy but never event titles, people or details, so a brief cannot say what a meeting is or gather related mail. Reading event details needs a wider calendar scope that is not granted.'
+    reason: 'Not implemented under the current primary-calendar free/busy-only design. The app reads busy windows, not event titles, people or meeting details, so it cannot prepare meeting-specific briefs. The granted calendar.readonly OAuth scope is technically broader than the data this app uses.'
   },
   {
     id: 'wellness-rules',
     name: 'Wellness buffers',
-    reason: 'Break and recovery nudges need reliable event boundaries and delivery at the right moment. The calendar is free/busy without event details, and the brief is generated only when you open the app on a host that sleeps, so timely nudges are not possible here.'
+    reason: 'Timely break nudges are not implemented on this sleeping host. Busy-window-based suggestions could be added without event details, but are not a scheduled reminder service.'
   },
   {
     id: 'devops-digest',
     name: 'Repo digest',
-    reason: 'Needs a code-hosting connection, which is a new account and scope this workspace does not have.'
+    reason: 'A code-hosting connector is not implemented in this app. Adding account access or fetching private repository data needs separate approval; a local manual-input digest could be built later.'
   }
 ];
 
@@ -55,6 +55,7 @@ export function deriveStudyPlan(tasksResult, now = new Date()) {
       daysLeft: Math.ceil((Date.parse(t.deadline) - now.getTime()) / 86400000),
       overdue: Date.parse(t.deadline) < now.getTime(),
       unconfirmed: true,
+      eventId: t.eventId,
       source: t.source || null
     }));
   return {
@@ -120,14 +121,15 @@ export function packOutput(packId, { events, tasksResult, now = new Date() }) {
 
 // Evening review: an honest end-of-day snapshot computed when the app is
 // opened. It is not a scheduled delivery and nothing is sent.
-export function buildEveningReview({ events, tasksResult, states, now = new Date() }) {
-  const day = now.toISOString().slice(0, 10);
-  const todays = (events || []).filter((e) => String(e.processedAt || '').slice(0, 10) === day);
+export function buildEveningReview({ events, tasksResult, states, now = new Date(), tzOffsetMin = 330 }) {
+  const localDay = v => { const n = Date.parse(v); return Number.isFinite(n) ? new Date(n + tzOffsetMin * 60000).toISOString().slice(0,10) : null; };
+  const day = localDay(now.toISOString());
+  const todays = (events || []).filter((e) => localDay(e.processedAt) === day);
   return {
     day,
     processedToday: todays.length,
     quarantinedToday: todays.filter((e) => e.extraction?.injectionSuspected).length,
-    completedToday: (states || []).filter((s) => s.state === 'done' && String(s.updatedAt || '').slice(0, 10) === day).length,
+    completedToday: (states || []).filter((s) => s.state === 'done' && localDay(s.updatedAt) === day).length,
     stillOpen: (tasksResult?.tasks || []).filter((t) => t.status === 'open').length,
     note: 'Counts from today in this workspace, updated when you open this page. Not a scheduled delivery.'
   };

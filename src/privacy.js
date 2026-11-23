@@ -1,0 +1,28 @@
+// Workspace portability and removal. Credentials are never part of an export.
+export const WORKSPACE_COLLECTIONS = ['connections','events','runs','approvals','actions','memories','delegations','processing','jobs','calendar','taskStates','packSettings','sessions','oauthStates'];
+const EXPORT_COLLECTIONS = WORKSPACE_COLLECTIONS.filter(n => !['connections','sessions','oauthStates'].includes(n));
+export async function exportWorkspace({ store, userId, box }) {
+  const user = await store.get('users', userId);
+  const dek = user?.wrappedDek ? box.unwrapDek(user.wrappedDek) : null;
+  const data = {};
+  for (const name of EXPORT_COLLECTIONS) {
+    data[name] = await store.findBy(name, { userId });
+    if (name === 'memories') data[name] = data[name].map(({encText,...m}) => ({...m,text: dek ? box.decrypt(dek,encText) : encText}));
+    if (name === 'calendar') data[name] = data[name].map(({encBusy,...c}) => ({...c,busy: dek ? JSON.parse(box.decrypt(dek,encBusy)) : []}));
+  }
+  data.audit = await store.findBy('audit', { userId });
+  return { version: 1, exportedAt: new Date().toISOString(), account: user ? {email:user.email,name:user.name,authProvider:user.authProvider,trustMode:user.trustMode} : null, data,
+    note: 'Contains private synced mail and workspace data. Store securely. Excludes login sessions, OAuth credentials and encryption keys. Not a backup/restore format.' };
+}
+export async function deleteWorkspaceData({store,userId}) {
+  return store.mutate(async tx => {
+    const jobs = await tx.findBy('jobs',{userId});
+    if (jobs.some(j => j.status === 'running')) return {ok:false,busy:true};
+    // Never remove the shared demo through this helper.
+    if (userId === 'demo-user') return {ok:false,demo:true};
+    for (const name of WORKSPACE_COLLECTIONS) await tx.remove(name,d => d.userId === userId);
+    await tx.remove('users',d => d.id === userId);
+    // Hash-linked audit history is preserved, not silently rewritten.
+    return {ok:true, retained:['hash-linked audit history','provider-managed logs or backups, if any']};
+  });
+}

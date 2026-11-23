@@ -532,6 +532,13 @@ route('GET', '/api/tasks', async (req, res) => {
   json(res, 200, { ...result, note: 'Tasks are read from messages you already synced. Deadlines come from message text and are unconfirmed until you check the source. Nothing here is a commitment.' });
 });
 
+route('GET', '/api/source/:id', async (req,res) => {
+  const session = await requireSession(req,res); if (!session) return;
+  const event = await store.get('events',req.params.id);
+  if (!event || event.userId !== session.userId) return json(res,404,{error:'not found'});
+  json(res,200,{subject:event.subject,from:event.from,date:event.date,demo:Boolean(event.demo),body:event.bodyText || event.snippet || '',note:'Saved snapshot from your last sync, not a live booking, verified sender identity or current message state. Attachments are not opened here.'});
+});
+
 route('GET', '/api/ledger', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
   const events = await store.findBy('events', { userId: session.userId });
@@ -628,7 +635,7 @@ route('GET', '/api/brief', async (req, res) => {
   } catch { availability = { status: 'not_checked', label: 'Availability could not be checked right now', todayBusy: [], freeToday: [] }; }
   const lastJob = jobs.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] || null;
   const { buildEveningReview } = await import('./packs.js');
-  const dayReview = buildEveningReview({ events, tasksResult, states, now: new Date() });
+  const dayReview = buildEveningReview({ events, tasksResult, states, now: new Date(), tzOffsetMin: config.tzOffsetMinutes });
   json(res, 200, { ...buildBrief({ tasksResult, pendingApprovals: pending, availability, lastJob }), dayReview });
 });
 
@@ -764,6 +771,28 @@ route('POST', '/api/killswitch', async (req, res) => {
   await store.remove('calendar', c => c.userId === userId);
   await audit.append(userId, 'killswitch.activated', { removedConnection: Boolean(conn), providerRevoked });
   json(res, 200, { ok: true, providerRevoked, note: 'Local connection removed and queued actions cancelled. Audit trail preserved.' });
+});
+
+route('GET', '/api/workspace/export', async (req, res) => {
+  const session = await requireSession(req,res); if (!session) return;
+  if (session.userId === DEMO_USER) return json(res,403,{error:'Sample workspace export is disabled'});
+  const {exportWorkspace} = await import('./privacy.js');
+  const data = await exportWorkspace({store,userId:session.userId,box});
+  res.setHeader('content-disposition','attachment; filename="nexuslife-workspace.json"');
+  json(res,200,data);
+});
+route('DELETE', '/api/workspace', async (req,res) => {
+  const session = await requireSession(req,res); if (!session) return;
+  if (session.userId === DEMO_USER) return json(res,403,{error:'Cannot delete the sample workspace'});
+  const body = await readBody(req).catch(()=>null);
+  const user = await store.get('users',session.userId);
+  if (!user || body?.confirmation !== 'DELETE MY WORKSPACE' || body?.email !== user.email) return json(res,400,{error:'Type your workspace email and DELETE MY WORKSPACE to confirm'});
+  if (Date.now()-Date.parse(session.createdAt)>600000) return json(res,409,{error:'Sign out and sign in again, then delete within ten minutes'});
+  const {deleteWorkspaceData} = await import('./privacy.js');
+  const result = await deleteWorkspaceData({store,userId:session.userId});
+  if (!result.ok) return json(res,409,{error:'Background work is running. Disable hourly processing, wait for it to finish and retry. Nothing was deleted.'});
+  res.setHeader('set-cookie','nl_session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax');
+  json(res,200,{...result,providerRevoked:false,firebaseIdentityDeleted:false,note:'Active app workspace data and saved credentials removed. Audit history retained. Does not revoke Google access, delete Firebase login, remove source mail/calendar, or erase provider backups. Use provider controls separately. Signing in again creates an empty workspace.'});
 });
 
 route('POST', '/api/logout', async (req, res) => {
