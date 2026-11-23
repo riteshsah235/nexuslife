@@ -1,3 +1,4 @@
+import{workflowCapabilities}from'./workflowCapabilities.js';
 import{validModelReview}from'./replyJudge.js';
 // Fixed read-only DAG adapter. No provider write service is accepted here.
 import{buildReadPlan}from'./readPlan.js';
@@ -19,6 +20,7 @@ const verificationValid = v => object(v) && typeof v.ok === 'boolean' && Array.i
 const policyValid = p => object(p) && ['auto','approval','blocked','none'].includes(p.verdict) && Array.isArray(p.reasons) && p.reasons.length<=20 && p.reasons.every(r=>text(r,1000));
 export async function runReadOnlyGraph({store,config,services,event,now,jobContext,version=1}) {
   if (config.enableDrafts || config.sendEnabled) throw new Error('Workflow v1 requires read-only mode');
+  const capability=workflowCapabilities(services,event);services=capability.services;
   const isDemo = config.mode() === 'demo';
   const participants = [event.from,...(event.participants || [])].filter(Boolean);
   const busy = async available => available ? mergeBusy(services.getBusy ? await services.getBusy(event) : []) : [];
@@ -41,7 +43,7 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
     return result;
   };
   const graphNow = now || (()=>Date.now());
-  return executeGraph({store,event,now:graphNow,jobContext,version,handlers:{
+  try{return await executeGraph({store,event,now:graphNow,jobContext,version,handlers:{
     extract:{
       run:()=>extractStructured(config,event.bodyText || event.snippet || ''),
       metadata:r=>({extractor:r.extractor,injectionSuspected:r.extraction.injectionSuspected}),
@@ -95,5 +97,5 @@ export async function runReadOnlyGraph({store,config,services,event,now,jobConte
         return {state:'approval_pending',approvalId:card.id};
       }
     }
-  }});
+  }}); }finally{capability.revoke();}
 }

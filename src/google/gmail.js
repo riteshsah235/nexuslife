@@ -15,6 +15,7 @@ async function gfetch(accessToken, path, options = {}) {
 }
 
 export async function listMessageIds(accessToken, { maxResults = 10, q = 'in:inbox newer_than:7d' } = {}) {
+  if(!Number.isInteger(maxResults)||maxResults<1||maxResults>10||q!=='in:inbox newer_than:7d')throw Error('Unsupported bounded Gmail query');
   const data = await gfetch(accessToken, `/messages?maxResults=${maxResults}&q=${encodeURIComponent(q)}`);
   return (data.messages || []).map((m) => m.id);
 }
@@ -53,6 +54,7 @@ function listAttachments(part, out = []) {
 }
 
 export async function getMessage(accessToken, id) {
+  if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,500}$/.test(id))throw Error('Invalid message source');
   const m = await gfetch(accessToken, `/messages/${id}?format=full`);
   const headers = m.payload?.headers || [];
   return {

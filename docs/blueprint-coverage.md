@@ -290,3 +290,13 @@ approval or factual verification. Errors/quota limits are unavailable, not passe
 Deterministic checks and pattern warnings remain authoritative. No claim of a
 stronger/different model, semantic accuracy study or independent quality proof.
 Any activation needs separate scope/hosted review; no real provider call was made.
+
+Local workflow read-capability broker pending publication: trusted adapter issues
+only fixed owner/source Calendar status/free-busy callbacks, maximum three calls
+each per processing attempt, five-minute monotonic expiry, clone-in/out and
+revocation on success/failure. Results arriving after expiry are rejected. No
+Gmail, token, write or arbitrary connector method reaches graph handlers. Gmail
+query/id and Calendar range guards fail before network I/O. This narrows callback
+capabilities, not process/OS isolation, independent IAM or egress enforcement:
+trusted modules still share the server process and OAuth grant. No token can be
+unread or provider request recalled by a callback revocation.

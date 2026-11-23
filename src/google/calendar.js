@@ -6,6 +6,8 @@ import{boundedResponseText}from'../boundedResponse.js';
 export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
 
 export async function listBusy(accessToken, { timeMin, timeMax }) {
+  const start=Date.parse(timeMin),end=Date.parse(timeMax);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>7*86400000)throw Error('Calendar read outside bounded window');
   const res = await fetch('https://www.googleapis.com/calendar/v3/freeBusy', {
     method: 'POST',redirect:'error',
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
