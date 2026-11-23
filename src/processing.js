@@ -8,7 +8,12 @@ import { inferenceReady } from './llm/provider.js';
 
 export function createProcessing({ store, audit, config, services, syncGmail, now = () => Date.now() }) {
   const settings = async userId => (await store.findBy('processing', { userId }))[0] || { userId, autoSync: false, aiEnabled: false };
-  const queue = new WorkQueue({ store, now, handlers: {
+  const queue = new WorkQueue({ store, now, canRun:async(job,tx)=>{
+    if(job.kind!=='event')return true;
+    const run=(await tx.findBy('runs',{userId:job.userId,eventId:job.payload?.eventId}))[0];
+    if(!run?.workflow||['done','blocked','approval_pending','cancelled'].includes(run.state))return true;
+    return Boolean(config.enableWorkflowGraph&&(run.workflow.version!==2||config.enableParallelWorkflow));
+  }, handlers: {
     sync: async job => {
       const connection = (await store.findBy('connections', { userId: job.userId, status: 'active' }))[0];
       if (!connection) return { skipped: 'Gmail disconnected' };

@@ -80,3 +80,31 @@ synced events. Never convert stored runs or add fake mail to a real workspace.
 No production-model, independent security or new-mail acceptance is implied by
 the synthetic database tests. This stage must not be described as live v2
 execution while the flag is false.
+
+## Recovery review: feature pause and hosted acceptance
+
+A recovery review found that a disabled graph version would throw at dispatch,
+then spend the queue's bounded failure attempts. Queue eligibility now checks
+trusted graph flags before claiming unfinished graph work. A pause does not
+reserve inference quota, increment attempts, change checkpoints or stop other
+owners' sync jobs. Terminal runs still settle normally. An expired running job
+can remain visibly expired/running while paused; it is eligible after enablement,
+not silently cancelled or converted. Explicit user cancellation still wins.
+Embedded PostgreSQL tests exercise repeated disabled checks, v1/v2 flag changes,
+unchanged run/checkpoint/quota state, unrelated work and resumed claiming.
+
+Recommendation remains to keep v2 off. Hosted health/configuration confirms code
+presence and a disabled flag, not v2 execution. Before activation, a secured
+synthetic acceptance path should exercise the hosted PostgreSQL queue/dispatcher,
+with a fixed fixture, separate synthetic owner, no model/provider calls and no
+mail/calendar/write connectors. It must verify exactly one terminal review card,
+checkpoint/audit continuity, controlled partial restart, pause/resume, and cleanup
+of fixture payloads. An authenticated bounded diagnostic is an engineering change
+that needs review; no such route exists today. Never replay real mail or insert
+fake sources into the trial workspace to fill this gap.
+
+Rollback is a configuration pause on the current compatible release, followed by
+verification that unfinished v2 jobs do not spend attempts. Re-enable resumes
+validated missing nodes. Deploying pre-v2 code or converting stored v2 records is
+not a safe rollback. Already-created local review cards stay as review records;
+no email or calendar action is created by v2.

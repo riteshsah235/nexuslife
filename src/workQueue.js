@@ -3,8 +3,8 @@ import crypto from 'node:crypto';
 
 const iso = n => new Date(n).toISOString();
 export class WorkQueue {
-  constructor({ store, handlers = {}, now = () => Date.now(), leaseMs = 300000, maxAttempts = 3 }) {
-    Object.assign(this, { store, handlers, now, leaseMs, maxAttempts });
+  constructor({ store, handlers = {}, canRun = async () => true, now = () => Date.now(), leaseMs = 300000, maxAttempts = 3 }) {
+    Object.assign(this, { store, handlers, canRun, now, leaseMs, maxAttempts });
     this.running = false;
   }
   async enqueue(userId, kind, key, payload = {}) {
@@ -29,6 +29,9 @@ export class WorkQueue {
         (j.status === 'running' && Date.parse(j.leaseUntil) <= now)))
         .sort((a,b)=>(lastClaim.get(a.userId)||0)-(lastClaim.get(b.userId)||0) || Date.parse(a.createdAt)-Date.parse(b.createdAt));
       for (const j of candidates) {
+        // Trusted configuration pause is not a failed attempt. Do not claim,
+        // reserve quota or change checkpoints until the dispatcher can resume.
+        if (!await this.canRun(j,tx)) continue;
         if (j.attempts >= this.maxAttempts) {
           await tx.update('jobs', j.id, { status: 'failed', error: 'Retry limit reached. Review before retrying.', finishedAt: iso(now) });
           continue;

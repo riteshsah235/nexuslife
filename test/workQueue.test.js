@@ -109,3 +109,19 @@ test('owner rotation remains fair when claims share identical wall clock time',a
   const first=await q.claim();await q.settle(first,{status:'done'});const second=await q.claim();assert.equal(second.userId,'bob');assert.ok(second.claimOrder>first.claimOrder);
  }finally{f.clean();}
 });
+test('disabled graph versions stay unclaimed across retries, preserve quota/checkpoints and resume when enabled',async()=>{
+ const db=new PGlite();try{
+ const store=new PgStore((q,p)=>db.query(q,p),f=>db.transaction(tx=>f((q,p)=>tx.query(q,p))));await store.ensureSchema();let time=1800000000000;const config={mode:()=> 'live',enableWorkflowGraph:true,enableParallelWorkflow:false};
+ await store.insert('events',{id:'pause-event',userId:'alice',demo:true,bodyText:'Please confirm by replying.',from:'sender@example.invalid',participants:['sender@example.invalid']});
+ // Real dispatcher checkpoints, interrupted at pure calendar work.
+ const{executeGraph,GRAPH_V2}=await import('../src/workflow.js');const handlers=Object.fromEntries(GRAPH_V2.map(n=>[n.id,{run:async()=>({ok:true}),validate:v=>v?.ok===true}]));handlers.calendar.run=async()=>{throw Error('synthetic interruption');};
+ await assert.rejects(executeGraph({store,event:await store.get('events','pause-event'),version:2,handlers,now:()=>time}));const initial=(await store.all('runs'))[0];
+ const processing=createProcessing({store,audit:new AuditLog(store),config,services:{},syncGmail:async()=>({}),now:()=>time});const job=await processing.queue.enqueue('alice','event','pause-event',{eventId:'pause-event'});
+ for(let i=0;i<6;i++){await processing.queue.tick();time+=3600000;}
+ assert.equal((await store.get('jobs',job.id)).attempts,0);assert.equal((await store.get('jobs',job.id)).status,'queued');assert.deepEqual(await store.get('runs',initial.id),initial);assert.equal((await store.all('budgets')).length,0);
+ config.enableParallelWorkflow=true;const claimed=await processing.queue.claim();assert.equal(claimed.id,job.id);assert.equal(claimed.attempts,1);await processing.queue.settle(claimed,{status:'queued',availableAt:new Date(time).toISOString()});
+ // Graph flag also pauses v1, but does not prevent unrelated sync jobs.
+ config.enableWorkflowGraph=false;await store.update('runs',initial.id,{workflow:{...initial.workflow,version:1}});const sync=await processing.queue.enqueue('bob','sync','manual');assert.equal((await processing.queue.claim()).id,sync.id);assert.equal((await store.get('jobs',job.id)).attempts,1);
+ config.enableWorkflowGraph=true;assert.equal((await processing.queue.claim()).id,job.id);
+ }finally{await db.close();}
+});
