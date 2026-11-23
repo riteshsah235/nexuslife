@@ -123,3 +123,38 @@ Sources:
 - https://neon.com/faqs/free-plan-limits-and-quotas
 - https://render.com/docs/configure-environment-variables
 - https://render.com/docs/free
+
+## Request/worker scoped wrapper and writer coverage
+
+`maintenanceStore.js` now applies one generation ticket to every mutation method
+of a request/worker-scoped facade. Three additional PostgreSQL tests compose it
+with the unified encryption facade: all mutation methods reject stale tickets,
+late ingress cannot insert event/job/audit, and pause during both v2 siblings
+prevents every late checkpoint/card. Reads may finish; no claim is made that an
+already-started provider read can be stopped. These are isolated tests only.
+
+Do not make one global ticket at startup. Every request, OAuth callback, queue
+job and startup recovery needs a ticket acquired before its asynchronous work;
+every resulting write must pass the same ticket. A fresh ticket after a provider
+wait would incorrectly revive stale results. Long-lived processing objects need
+per-job scoped stores, not a single captured ticket.
+
+Concrete server writer inventory from source review:
+- Identity/session/OAuth state creation, callback consumption, user/delegation
+  provisioning, fresh-step-up updates and sign-out/session replacement.
+- Provider credential refresh and connection creation/disconnect. A refresh
+  started before pause must not save credentials under a new generation.
+- Gmail ingress snapshot/dedup/job/audit and processing settings/hourly enqueue,
+  queue claim/settle/retry/cancel plus every graph checkpoint/review transaction.
+- Rejection/run completion, task states, pack settings, memory CRUD, calendar
+  file import/removal, workspace removal and audit appends.
+- Inference attempt/call reservation/settlement and synthetic-check quotas.
+- Boot recovery/reconciliation, including event enqueue and action recovery.
+
+Current `server.js` and `processing.js` still capture the ordinary store. None
+of these real paths has adopted maintenance scoping, so this inventory is not
+completed integration. Before any live switch, add endpoint/queue/refresh/boot
+integration tests, a fail-closed503maintenance response, a controlled operator
+maintenance runner, and hosted isolated acceptance. Keep read-only health/login
+status behavior intentional, and never put a generic write bypass in an HTTP
+parameter. Pausing user writes is an availability change, not a silent cleanup.
