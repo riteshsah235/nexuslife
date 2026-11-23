@@ -205,18 +205,20 @@ async function loadApprovals() {
 }
 
 function cardHtml(a) {
-  const v = a.verification || { checks: [] };
+  const storedVerification=a.verification||{checks:[]};
+  const v={...storedVerification,checks:(storedVerification.checks||[]).map(c=>c.name==='deadline_consistent'&&!c.status?{...c,skipped:true,status:'not-checked',detail:'Older deadline check did not record a comparable citation. Verify the source yourself.'}:c)};
   const flags = [];
   flags.push(a.draft?.generator === 'groq' ? '<span class="flag info">AI suggestion · Groq. Review carefully.</span>' : '<span class="flag info">Template reply · not AI-generated</span>');
   if (a.draft?.needsInput) flags.push('<span class="flag warn">Needs your input before use</span>');
   if (a.sourceEvent?.demo) flags.push('<span class="flag info">sample data</span>');
   if (a.extractionSummary?.injectionSuspected) flags.push('<span class="flag bad">injection suspected - treated as data</span>');
   if (a.extractionSummary?.deadline) flags.push(`<span class="flag warn">deadline ${esc(fmtTime(a.extractionSummary.deadline))}</span>`);
-  flags.push(v.ok ? '<span class="flag ok">Limited checks passed</span>' : '<span class="flag warn">unverified</span>');
+  const measuredChecks=v.checks.filter(c=>!c.skipped),passedChecks=measuredChecks.filter(c=>c.ok).length,skippedChecks=v.checks.filter(c=>c.skipped).length;
+  flags.push(a.replyQuality?.needsReview?'<span class="flag warn">Reply needs your review</span>':v.ok&&passedChecks&&skippedChecks===0?'<span class="flag ok">Limited checks passed</span>':'<span class="flag warn">Some checks unknown or need review</span>');
   const statusFlag = a.status === 'pending' ? '' : `<span class="flag ${a.status === 'rejected' ? 'bad' : ['uncertain', 'executing'].includes(a.status) ? 'warn' : 'ok'}">${esc(a.status)}</span>`;
 
   const checkNames = { recipient_in_thread: 'Recipient matches the thread', proposed_slots_free: 'Calendar availability', no_new_links: 'No unexpected links', no_new_body_addresses:'No new email addresses in body', deadline_consistent: 'Deadline check' };
-  const checks = (v.checks || []).map((c) => `<li class="${c.ok ? 'ok' : 'fail'}">${esc(checkNames[c.name] || c.name)}: ${esc(c.detail)}</li>`).join('');
+  const checks = (v.checks || []).map((c) => `<li class="${c.skipped?'not-checked':c.ok ? 'ok' : 'fail'}">${c.skipped?'Not checked · ':''}${esc(checkNames[c.name] || c.name)}: ${esc(c.detail)}</li>`).join('');
   const slots = (a.freeSlots || []).map((s) => `<span class="flag ok">${esc(fmtTime(s.start))}</span>`).join('');
   const conflicts = (a.conflicts || []).map((c) => `<span class="flag warn">clashes: ${esc(fmtTime(c.start))}</span>`).join('');
 
@@ -231,7 +233,7 @@ function cardHtml(a) {
       ${a.draft?.needsInput ? `<dt>Your decision</dt><dd>${esc(a.draft.questionForUser)}</dd>` : ''}
       <dt>Policy</dt><dd>${esc((a.policy?.reasons || []).join('; '))}</dd>
     </dl>
-    <details class="checks-disclosure"><summary>${v.checks.filter(c => c.ok).length} of ${v.checks.length} checks passed. View details</summary><ul class="checks">${checks}</ul></details>
+    <details class="checks-disclosure"><summary>${passedChecks} passed, ${measuredChecks.length-passedChecks} failed, ${skippedChecks} not checked. View details</summary><ul class="checks">${checks}</ul></details>
     <details class="checks-disclosure"><summary>Reply completeness and tone hints${a.replyQuality?.needsReview?' · review needed':''}</summary><p class="hint">${esc(a.replyQuality?.note||'No reply-quality hints were recorded for this older card. Review the source yourself; missing hints do not mean the reply is complete or safe to use.')}</p>${a.replyQuality?.findings?.length?'<ul>'+a.replyQuality.findings.map(f=>`<li>${esc(f.text)}</li>`).join('')+'</ul>':a.replyQuality?'<p class="hint">No listed pattern triggered. This is not approval of completeness, tone, claims or commitments.</p>':''}</details>
     <div class="draft-box">
       <button class="ghost" data-edit="${a.id}" type="button">${a.status === 'pending' ? 'Review / edit draft' : 'View draft'}</button>
