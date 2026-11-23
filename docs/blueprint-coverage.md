@@ -178,3 +178,12 @@ limited to one draft stage and at most three Calendar stages, within the existin
 three-attempt replay fence. No replan loop, model-chosen tool, new scope or effect.
 Activity records the branch/reason and availability skipped is not a passed check.
 This is finite branch planning, not general adaptive task/dependency execution.
+
+Related-source retrieval: optional request-local sparse TF/IDF word vectors with a
+small English concept map over owner-filtered saved mail, decrypted memory and
+already-decrypted saved PDF pages. Separate from exact all-word keyword search;
+returns literal redacted excerpts/source links and similarity, not confidence.
+Every request rebuilds from current saved inputs, so changed/deleted sources leave
+no retained vectors. No model/provider, persistent index or new stored data.
+This is bounded local related-word retrieval, not general semantic embeddings,
+an encrypted vector database or completed semantic/context-decision architecture.

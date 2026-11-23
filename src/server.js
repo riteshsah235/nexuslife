@@ -765,7 +765,7 @@ route('POST','/api/knowledge/search',async(req,res)=>{
  const {savedPdfContext}=await import('./savedPdfContext.js');
  const saved=pdfRows.length?await savedPdfContext({store,userId:session.userId,box,dek,events}):{documents:[],heldBack:0};
  const memories=rows.slice(-200).map(m=>({...m,text:dek?box.decrypt(dek,m.encText):m.encText}));
- try{json(res,200,searchKnowledge({userId:session.userId,query:body.query,events,memories}));}
+ try{const {relatedKnowledge}=await import('./relatedKnowledge.js');json(res,200,body.mode==='related'?relatedKnowledge({userId:session.userId,query:body.query,events,memories,savedDocuments:saved.documents}):searchKnowledge({userId:session.userId,query:body.query,events,memories}));}
  catch{json(res,400,{error:'Enter words or numbers to search'});}
 });
 
