@@ -110,3 +110,22 @@ test('on-demand PDF review requires owner and current Gmail read-only grant, bin
  const before=await store.get('events','pdf-source');let reads=0;globalThis.fetch=async(url,opts)=>{assert.equal(opts.method,undefined);reads++;return new Response(JSON.stringify(String(url).includes('/attachments/')?{size:bytes.length,data:bytes.toString('base64url')}:{id:'pdfmessage',threadId:'pdfthread',payload:{mimeType:'multipart/mixed',parts:[{filename:'study.pdf',mimeType:'application/pdf',partId:'1',body:{size:bytes.length,attachmentId:'testattach'}}]}}));};
  try{const r=await request('/api/source/pdf-source/attachments/0/review','alice','POST',{});assert.equal(r.status,200);const out=await r.json();assert.equal(out.pages[0].page,1);assert.equal(out.source.messageId,'pdfmessage');assert.equal(reads,2);assert.deepEqual(await store.get('events','pdf-source'),before);}finally{globalThis.fetch=native;}
 });
+
+test('automatic PDF switch is default-off, requires explicit notice and does not widen Gmail scopes',async()=>{
+ const bob=await(await request('/api/processing','bob')).json();assert.equal(bob.settings.attachmentsEnabled,false);
+ const original=await store.get('connections','pdf-conn');
+ assert.equal((await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:false,attachmentsEnabled:true})).status,400);
+ const r=await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:false,attachmentsEnabled:true,attachmentConsent:'pdf-local-v1'});assert.equal(r.status,200);assert.equal((await r.json()).settings.attachmentsEnabled,true);assert.deepEqual((await store.get('connections','pdf-conn')).scopes,original.scopes);
+ assert.equal((await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:false,attachmentsEnabled:false})).status,200);
+});
+test('queued inbox sync integrates default-off encrypted PDF review without leaking into source body or AI',async()=>{
+ const bytes=fs.readFileSync(new URL('./fixtures/study.pdf',import.meta.url));
+ await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:false,attachmentsEnabled:true,attachmentConsent:'pdf-local-v1'});
+ const saved=await store.get('events','pdf-source');await store.remove('events',r=>r.id==='pdf-source');const {CryptoBox}=await import('../src/cryptoBox.js');const box=new CryptoBox(process.env.MASTER_KEY),dek=box.unwrapDek((await store.get('users','alice')).wrappedDek);await store.update('connections','pdf-conn',{encRefreshToken:box.encrypt(dek,'synthetic-refresh')});
+ const reads=[];globalThis.fetch=async(url)=>{reads.push(String(url));assert.ok(String(url).startsWith('https://gmail.googleapis.com/'));return new Response(JSON.stringify(String(url).includes('/attachments/')?{size:bytes.length,data:bytes.toString('base64url')}:String(url).includes('/pdfmessage?')?{id:'pdfmessage',threadId:'pdfthread',payload:{mimeType:'multipart/mixed',headers:[{name:'Subject',value:'Practice PDF'}],parts:[{filename:'study.pdf',mimeType:'application/pdf',partId:'1',body:{size:bytes.length,attachmentId:'testattach'}}]}}:{messages:[{id:'pdfmessage'}]}));};
+ try{
+  await runMaintenanceScope(async()=>{await processing.queue.enqueue('alice','sync','pdf-integration');await store.remove('jobs',r=>r.kind!=='sync'||r.key!=='pdf-integration');await processing.queue.tick({limit:1});});
+  const event=(await store.findBy('events',{userId:'alice',externalId:'pdfmessage'}))[0];assert.ok(event,JSON.stringify(await store.findBy('jobs',{userId:'alice'})));const reviews=await store.findBy('attachmentReviews',{userId:'alice',eventId:event.id});assert.equal(reviews.length,1);assert.equal(reviews[0].status,'ready');assert.ok(reviews[0].encReview.startsWith('v1:'));assert.ok(!JSON.stringify(event).includes('practice report'));
+  const source=await(await request('/api/source/'+event.id,'alice')).json();assert.equal(source.pdfReviews[0].review.pages[0].page,1);assert.equal((await request('/api/source/'+event.id,'bob')).status,404);assert.equal(reads.filter(u=>u.includes('/attachments/')).length,1);
+ }finally{globalThis.fetch=native;await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:false,attachmentsEnabled:false});}
+});

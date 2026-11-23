@@ -202,15 +202,31 @@ async function syncGmail(userId,jobContext) {
   if (!token) throw new Error('Connect Gmail before syncing your inbox');
   const recovery=await reconcileIngress({store,userId,jobContext});
   const ids = await gmail.listMessageIds(token, { maxResults: 10 });
-  let synced = 0;
+  let synced = 0;const attachmentBudget={remaining:2};let pdfReviews=0;
   for (const id of ids) {
     const existing = (await store.findBy('events', { userId, externalId: id }))[0];
     if(existing)continue;
     const msg=await gmail.getMessage(token,id);
     const result=await persistIngress({store,userId,message:msg,jobContext});
-    if(result.created)synced++;
+    if(result.created){
+      synced++;
+      if((await processing.settings(userId)).attachmentsEnabled){
+        const {processNewAttachments}=await import('./attachmentPipeline.js');
+        const event=await store.get('events',result.eventId);
+        const tokenForPdf=async()=>{
+          const t=await liveAccessToken(userId);
+          const conn=(await store.findBy('connections',{userId,provider:'google',status:'active'}))[0];
+          if(!t||!(await processing.settings(userId)).attachmentsEnabled||!conn?.scopes?.includes('https://www.googleapis.com/auth/gmail.readonly'))throw Error('Gmail PDF processing stopped');
+          return t;
+        };
+        const r=await processNewAttachments({store,event,box,dek:await userDek(userId),budget:attachmentBudget,jobContext,
+          getMessage:async mid=>gmail.getMessage(await tokenForPdf(),mid),
+          getAttachment:async(mid,aid)=>gmail.getPdfAttachment(await tokenForPdf(),mid,aid)});
+        pdfReviews+=r.processed;
+      }
+    }
   }
-  return { synced, reconciled:recovery.queued,window:'Latest 10 inbox messages from the past 7 days only; not complete inbox history' };
+  return { synced,pdfReviews, reconciled:recovery.queued,window:'Latest 10 inbox messages from the past 7 days only; not complete inbox history' };
 }
 
 const processing = createProcessing({ store, audit, config, services, syncGmail, runScope:maintenanceRuntime.runJob, beforeTick:()=>startupRecovery.ensure() });
@@ -439,8 +455,12 @@ route('PUT', '/api/processing', async (req, res) => {
   if (body.aiEnabled && !inferenceReady(config)) return json(res, 409, { error: 'Private AI is not configured. No data was sent.' });
   if (body.autoSync && !(await store.findBy('connections', { userId: session.userId, status: 'active' })).length) return json(res, 409, { error: 'Connect Gmail read-only before enabling hourly checks' });
   const old = await processing.settings(session.userId);
+  if(body.attachmentsEnabled!==undefined&&typeof body.attachmentsEnabled!=='boolean')return json(res,400,{error:'PDF switch must be true or false'});
+  if(body.attachmentsEnabled&&!old.attachmentsEnabled&&body.attachmentConsent!=='pdf-local-v1')return json(res,400,{error:'Confirm the PDF processing notice before enabling'});
+  if(body.attachmentsEnabled&&!((await store.findBy('connections',{userId:session.userId,provider:'google',status:'active'}))[0]?.scopes||[]).includes('https://www.googleapis.com/auth/gmail.readonly'))return json(res,409,{error:'Connect read-only Gmail first'});
   if (body.aiEnabled && !old.aiEnabled && body.consent !== 'groq-zdr-v1') return json(res, 400, { error: 'Confirm the Groq privacy notice before enabling AI' });
-  const settings = await processing.save(session.userId, { autoSync: body.autoSync, aiEnabled: body.aiEnabled,
+  const settings = await processing.save(session.userId, { autoSync: body.autoSync, aiEnabled: body.aiEnabled,attachmentsEnabled:body.attachmentsEnabled??old.attachmentsEnabled??false,
+    ...(body.attachmentsEnabled&&!old.attachmentsEnabled?{attachmentConsentVersion:'pdf-local-v1',attachmentConsentAt:new Date().toISOString()}:{}),
     ...(body.aiEnabled && !old.aiEnabled ? { consentVersion: 'groq-zdr-v1', consentAt: new Date().toISOString() } : {}) });
   processing.kick();
   json(res, 200, { ok: true, settings });
@@ -553,7 +573,10 @@ route('GET', '/api/source/:id', async (req,res) => {
   const session = await requireSession(req,res); if (!session) return;
   const event = await store.get('events',req.params.id);
   if (!event || event.userId !== session.userId) return json(res,404,{error:'not found'});
-  json(res,200,{subject:event.subject,from:event.from,date:event.date,demo:Boolean(event.demo),body:event.bodyText || event.snippet || '',attachments:(event.attachments||[]).map((a,index)=>({index,filename:a.filename,mimeType:a.mimeType,size:a.size,reviewable:a.mimeType==='application/pdf'&&Number.isSafeInteger(a.size)&&a.size>0&&a.size<=512000})),note:'Saved snapshot from your last sync, not a live booking, verified sender identity or current message state. PDF attachments are read only when you choose Review PDF below. Other attachments stay unopened.'});
+  const savedReviews=await store.findBy('attachmentReviews',{userId:session.userId,eventId:event.id});
+  const dek=savedReviews.length?await userDek(session.userId):null;
+  const pdfReviews=savedReviews.map(r=>({index:r.index,status:r.status,createdAt:r.createdAt,review:JSON.parse(box.decrypt(dek,r.encReview))}));
+  json(res,200,{pdfReviews,subject:event.subject,from:event.from,date:event.date,demo:Boolean(event.demo),body:event.bodyText || event.snippet || '',attachments:(event.attachments||[]).map((a,index)=>({index,filename:a.filename,mimeType:a.mimeType,size:a.size,reviewable:a.mimeType==='application/pdf'&&Number.isSafeInteger(a.size)&&a.size>0&&a.size<=512000})),note:'Saved snapshot from your last sync, not a live booking, verified sender identity or current message state. Review PDF reads on demand. If automatic PDF processing is enabled in Settings, new synced PDFs may also have encrypted saved reviews below. Other attachments stay unopened.'});
 });
 
 route('POST','/api/source/:id/attachments/:index/review',async(req,res)=>{
@@ -873,7 +896,7 @@ route('POST', '/api/killswitch', async (req, res) => {
     const dek = await userDek(userId);
     try { providerRevoked = await oauth.revokeToken(box.decrypt(dek, conn.encRefreshToken)); } catch { providerRevoked = false; }
   }
-  await processing.save(userId, { autoSync: false, aiEnabled: false });
+  await processing.save(userId, { autoSync: false, aiEnabled: false,attachmentsEnabled:false });
   await processing.cancel(userId);
   await store.remove('connections', (c) => c.userId === userId);
   await store.remove('actions', (a) => a.userId === userId && a.status === 'queued');

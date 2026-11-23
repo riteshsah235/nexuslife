@@ -56,9 +56,13 @@ scope source; implementation substitutions below are explicit.
 
 ## Current local work, not yet published
 
-- On-demand saved-message PDF review, provider metadata binding, bounded streaming
-  download and isolated parsing, with full-document quarantine and page locations.
-  Not automatic extraction at sync, no saved PDF text and no model input.
+- On-demand saved-message PDF review plus default-off automatic review for newly
+  synced messages, bounded to two PDFs per sync and500KB/10pages each. Provider
+  metadata binding, bounded streamed download, isolated parsing and whole-document
+  quarantine. Automatic reviews are encrypted with the workspace key and included
+  in owner export/removal. No OCR, model input, links or automatic actions.
+  Real trial switch remains off; only synthetic PDFs exercised. Reviews are saved
+  snapshots, not fresh provider state; they do not yet enter Knowledge retrieval.
 
 ## Staged engineering, not enabled for real owners
 
@@ -91,8 +95,6 @@ These are remaining original outcomes, not permission blockers:
 - Passkey enrollment/login/recovery, structured audit/secret rotation and
   incident/abuse operations. Authentication changes require careful recovery
   acceptance; do not lock out the working identity path.
-- Automatic email-PDF attachment extraction, strict attachment resource controls
-  and source binding. Manual upload is not an automatic attachment pipeline.
 - Hosted maintenance acceptance, secured operator runner, real-size performance
   acceptance and recovery/key-custody validation. These are prerequisites for
   encryption activation, not a reason to migrate first.

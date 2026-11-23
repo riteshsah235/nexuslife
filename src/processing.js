@@ -7,7 +7,7 @@ import { cancelWorkflows } from './workflow.js';
 import { inferenceReady } from './llm/provider.js';
 
 export function createProcessing({ store, audit, config, services, syncGmail, now = () => Date.now(), runScope = work => work(), beforeTick = async()=>true }) {
-  const settings = async userId => (await store.findBy('processing', { userId }))[0] || { userId, autoSync: false, aiEnabled: false };
+  const settings = async userId => (await store.findBy('processing', { userId }))[0] || { userId, autoSync: false, aiEnabled: false,attachmentsEnabled:false };
   const queue = new WorkQueue({ store, now, canRun:async(job,tx)=>{
     if(job.kind!=='event')return true;
     const run=(await tx.findBy('runs',{userId:job.userId,eventId:job.payload?.eventId}))[0];
@@ -76,7 +76,7 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
       if (patch.aiEnabled && !inferenceReady(config)) throw new Error('Private inference is not configured');
       const value = { ...old, ...patch, id: 'processing-' + userId, userId, updatedAt: new Date(now()).toISOString() };
       await store.upsertBy('processing', { userId }, value);
-      await audit.append(userId, 'processing.settings.updated', { autoSync: value.autoSync, aiEnabled: value.aiEnabled });
+      await audit.append(userId, 'processing.settings.updated', { autoSync: value.autoSync, aiEnabled: value.aiEnabled,attachmentsEnabled:!!value.attachmentsEnabled });
       return value;
     },
     kick() { setImmediate(() => tick()); },
