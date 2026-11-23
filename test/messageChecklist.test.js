@@ -11,3 +11,6 @@ test('no-action and newsletter footer lines are not tasks; secrets are masked',(
 test('empty input and oversized/duplicate lists are bounded',()=>{
  assert.equal(messageChecklist({}).items.length,0);assert.equal(messageChecklist({bodyText:'Please review this.\nPlease review this.'}).items.length,1);assert.equal(messageChecklist({bodyText:Array.from({length:100},(_,i)=>`Please study section ${i}.`).join('\n')}).items.length,12);
 });
+test('informational sign-in notices do not become checklist action lines',()=>{
+ const r=messageChecklist({bodyText:'A new sign-in on Linux\nWe noticed a new sign-in to your Google Account on a Linux device. If this was you, no action is required.'});assert.equal(r.items.length,0);
+});

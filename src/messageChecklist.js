@@ -8,7 +8,7 @@ export function messageChecklist(event){
  const candidates=[...body.matchAll(/[^\n]+/g)];const items=[];const seen=new Set();
  for(const match of candidates){
   const text=match[0].trim();
-  if(!/\b(please|you (?:must|need to|should)|submit|complete|review|prepare|bring|upload|confirm|sign|read|study|test|fix)\b/i.test(text)||/\b(unsubscribe|newsletter|sponsor|view (?:this|it) in|manage.*preferences)\b/i.test(text))continue;
+  if(!/(?:\bplease\s+(?:submit|complete|review|prepare|bring|upload|confirm|sign|read|study|test|fix)|\byou (?:must|need to|should)\b|^(?:[-*•]\s*|\d+[.)]\s*)?(?:submit|complete|review|prepare|bring|upload|confirm|read|study|test|fix)\b|^(?:[-*•]\s*)?sign\s+(?:the|this|your))/i.test(text)||/\b(unsubscribe|newsletter|sponsor|view (?:this|it) in|manage.*preferences)\b/i.test(text))continue;
   if(/\b(no action|no need|do not|don['’]?t)\b/i.test(text))continue;
   const trimmed=text.slice(0,350),safe=redactForInference(trimmed);if(seen.has(safe))continue;seen.add(safe);
   const offset=match.index+match[0].indexOf(text);
