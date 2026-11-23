@@ -117,8 +117,15 @@ export function heuristicExtract(text, { now = new Date() } = {}) {
   const body = String(text).slice(0, 12000);
   const emailM = body.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/);
   const firstLines = body.split(/\r?\n/).filter((l) => l.trim()).slice(0, 12).join(' ');
-  const deadlineM = body.match(/(?:deadline|due|submit|by)\b[^.\n]{0,80}/i);
-  const deadline = deadlineM ? parseLooseDate(deadlineM[0], now) : null;
+  // Try every deadline-ish phrase, not just the first: \"submit your report\"
+  // matches the keyword but carries no date; \"deadline is 28 November\" does.
+  const deadlineSegs = body.match(/(?:deadline|due|submit|by)\b[^.\n]{0,80}/gi) || [];
+  let deadlineM = deadlineSegs.length ? [deadlineSegs[0]] : null;
+  let deadline = null;
+  for (const seg of deadlineSegs) {
+    const d = parseLooseDate(seg, now);
+    if (d) { deadlineM = [seg]; deadline = d; break; }
+  }
 
   const proposedTimes = [];
   const meetM = body.match(/(?:meet|call|viva|interview|slot|at)\b[^.\n]{0,120}/gi) || [];
