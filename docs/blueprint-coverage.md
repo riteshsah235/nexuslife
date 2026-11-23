@@ -321,3 +321,12 @@ are not imported by the server. No main runtime dependency, automatic artifact
 download, real index, HTTP route, live feature or pgvector is present. Local
 synthetic peak RSS168-188MB does not prove combined512MB host capacity. Model
 similarity can rank negated text highly; no truth or independent quality claim.
+
+Local source relationships pending publication: source briefs show request-local
+inferred links only when two non-common words occur in displayed eligible source
+excerpts. Exact excerpt spans support each word; owner-added context references
+are separate explicit links. Up to16 nodes/20 edges, no persistence, merged facts,
+automatic decisions, source-derived grants or tools. Conflicting dates remain
+separate. This is a bounded relationship view, not the completed automatic
+semantic context graph or model synthesis. Mobile/desktop synthetic pixels were
+inspected; no real user data or settings changed.
