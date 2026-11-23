@@ -3,3 +3,7 @@ data/
 .env
 *.log
 .DS_Store
+
+# Staged local embedding probe, never runtime-downloaded in the app
+stage/semantic-runtime/node_modules/
+stage/semantic-runtime/models/

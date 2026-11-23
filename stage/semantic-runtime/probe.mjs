@@ -1,0 +1,9 @@
+// Explicit local synthetic probe only. No server import, account or real input.
+// Artifacts must be installed separately and match the fixed manifest exactly.
+import{pipeline,env}from'@huggingface/transformers';import fs from'node:fs';import path from'node:path';import{createHash}from'node:crypto';import{fileURLToPath}from'node:url';
+const here=path.dirname(fileURLToPath(import.meta.url)),manifest=JSON.parse(fs.readFileSync(path.join(here,'model-manifest.json'),'utf8'));
+for(const f of manifest.files){const full=path.join(here,'models/minilm',f.path),s=fs.lstatSync(full);if(!s.isFile()||s.size!==f.bytes)throw Error('Model artifact size/type mismatch');if(createHash('sha256').update(fs.readFileSync(full)).digest('hex')!==f.sha256)throw Error('Model artifact hash mismatch');}
+env.allowRemoteModels=false;env.localModelPath=path.join(here,'models/');env.useFSCache=false;
+let network=0;globalThis.fetch=()=>{network++;throw Error('Offline synthetic probe');};
+const start=performance.now(),p=await pipeline('feature-extraction','minilm',{dtype:'q8',device:'cpu',local_files_only:true,session_options:{intraOpNumThreads:1,interOpNumThreads:1}});
+try{const out=await p(['A person is cycling to work.','Someone rides a bicycle to the office.','The invoice is payable on Friday.'],{pooling:'mean',normalize:true}),v=out.tolist(),dot=(a,b)=>a.reduce((s,n,i)=>s+n*b[i],0);if(network||v.some(a=>a.length!==384))throw Error('Probe boundary failed');console.log(JSON.stringify({synthetic:true,network,modelRevision:manifest.revision,dims:out.dims,related:dot(v[0],v[1]),unrelated:dot(v[0],v[2]),totalMs:performance.now()-start,maxRSSKiB:process.resourceUsage().maxRSS,note:'Local-machine feasibility only, not host capacity, quality study or real-data acceptance.'},null,2));}finally{await p.dispose();}

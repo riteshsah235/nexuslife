@@ -62,3 +62,22 @@ later worker merely by being retrieved or by sharing a project keyword.
 Public artifact/license/runtime and host capacity are unresolved checks, not
 proof this requires a paid service. Investigate those before recommending a
 provider/account change. Publication is independently blocked and v3 remains off.
+
+## Local implementation progress, 24 November2026
+
+Unconnected semanticIndexStage.js implements an owner/model/source-digest-bound
+whole encrypted index, up to200 supplied sources/128 overlapping400-character
+chunks,384 finite normalized dimensions, transactional fresh-source recheck
+before replacement and another fresh-source check after query embedding. It
+stores no queries or plaintext vectors. Export/removal and offline count/size
+inventory include semanticIndexes. Corrupt/cross-owner/stale sources are
+unavailable, not empty success. PostgreSQL reopen is synthetic.
+
+A separate stage/semantic-runtime package locks Transformers.js4.3.2 and a fixed
+MiniLM quantized artifact manifest with six SHA256/size checks. Main app build
+and dependencies are unchanged. Synthetic offline actual-model integration
+returned correct top cycling source, with a negated cycling source second. No
+multilingual/independent accuracy or host capacity proof. No HTTP integration,
+real sources, automatic index updates, deployed model or activation exists.
+This is persistent model-vector engineering, not pgvector, a context graph or a
+completed semantic feature. Source/runtime findings and URLs are in that stage.
