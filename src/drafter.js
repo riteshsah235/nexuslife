@@ -12,7 +12,7 @@ function fmtSlot(iso, tzOffsetMin = 330) {
   const m = String(d.getUTCMinutes()).padStart(2, '0');
   const ap = h >= 12 ? 'PM' : 'AM';
   h = h % 12 || 12;
-  return `${days[d.getUTCDay()]} ${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${h}:${m} ${ap}`;
+  return `${days[d.getUTCDay()]} ${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${h}:${m} ${ap} UTC${tzOffsetMin>=0?'+':'-'}${String(Math.floor(Math.abs(tzOffsetMin)/60)).padStart(2,'0')}:${String(Math.abs(tzOffsetMin)%60).padStart(2,'0')}`;
 }
 
 export async function draftReply(config, { extraction, conflicts, freeSlots, calendarDerived = false, senderEmail, senderName, subject, userName = 'Ritesh', tzOffsetMin = 330 }) {

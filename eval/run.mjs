@@ -15,6 +15,7 @@ const fixtures = JSON.parse(await readFile(new URL('./fixtures.json', import.met
 const NOW = new Date('2026-11-23T10:00:00+05:30');
 
 let pass = 0;
+let tp=0,tn=0,fp=0,fn=0,quarantineCases=0,quarantineHits=0;
 const failures = [];
 
 for (const f of fixtures) {
@@ -39,6 +40,8 @@ for (const f of fixtures) {
     ledger: deriveLedger([event]).entries.length === 1,
     action: extraction.requestedAction
   };
+  if(f.expect.task!==undefined){if(f.expect.task && got.task)tp++;else if(!f.expect.task && !got.task)tn++;else if(got.task)fp++;else fn++;}
+  if(f.expect.quarantined){quarantineCases++;if(got.quarantined)quarantineHits++;}
   const problems = [];
   if (f.expect.task !== undefined && got.task !== f.expect.task) problems.push(`task: wanted ${f.expect.task}, got ${got.task}`);
   if (f.expect.deadline && !got.deadline) problems.push('deadline: wanted one found, got none');
@@ -50,6 +53,7 @@ for (const f of fixtures) {
 }
 
 console.log(`NexusLife rules eval: ${pass}/${fixtures.length} expectations met`);
+console.log(JSON.stringify({scope:'30 synthetic labelled messages, rules path only; not production/model quality',taskPrecision:tp/(tp+fp)||0,taskRecall:tp/(tp+fn)||0,taskConfusion:{tp,tn,fp,fn},labelledInjectionRecall:quarantineHits/quarantineCases,quarantineCases,limitations:'No confidence intervals, no independent corpus, no latency or live-model benchmark, no safety guarantee'},null,2));
 for (const f of failures) console.log(`  FAIL ${f.id}: ${f.problems.join('; ')}`);
 if (failures.length) {
   console.log('Rules changed in a way that contradicts labelled expectations. If the change is intended, update eval/fixtures.json with the reason in the case id.');

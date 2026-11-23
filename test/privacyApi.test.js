@@ -38,6 +38,20 @@ test('saved source snapshots are owner scoped',async()=>{
  const yes=await req('/api/source/event-alice','alice');assert.equal(yes.status,200);assert.equal((await yes.json()).body,'private body');
  assert.equal((await req('/api/source/event-bob','alice')).status,404);assert.equal((await req('/api/source/event-alice')).status,401);
 });
+test('memory editing is authenticated, encrypted and owner scoped',async()=>{
+ assert.equal((await req('/api/memories/mem-alice',null,{method:'PUT',body:'{"text":"updated"}'})).status,401);
+ assert.equal((await req('/api/memories/mem-bob','alice',{method:'PUT',body:'{"text":"updated"}'})).status,404);
+ const r=await req('/api/memories/mem-alice','alice',{method:'PUT',body:'{"text":"updated private alice"}'});assert.equal(r.status,200);
+ const m=await store.get('memories','mem-alice');assert.ok(m.encText.startsWith('v1:'));assert.ok(!m.encText.includes('updated private alice'));
+});
+test('manual and PDF routes reject unauthenticated users and accept bounded private input',async()=>{
+ assert.equal((await req('/api/packs/prepare',null,{method:'POST',body:'{}'})).status,401);
+ assert.equal((await req('/api/knowledge/pdf',null,{method:'POST',body:'{}'})).status,401);
+ const r=await req('/api/packs/prepare','alice',{method:'POST',body:JSON.stringify({kind:'study',text:'Please complete the practice report.'})});assert.equal(r.status,200);assert.ok((await r.json()).checklist.length);
+ assert.equal((await req('/api/knowledge/pdf','alice',{method:'POST',body:'{"base64":"bad"}'})).status,400);
+ const base64=fs.readFileSync(new URL('./fixtures/study.pdf',import.meta.url)).toString('base64');
+ const pdf=await req('/api/knowledge/pdf','alice',{method:'POST',body:JSON.stringify({base64})});assert.equal(pdf.status,200);assert.equal((await pdf.json()).deadline,'2026-11-28');
+});
 test('deletion refuses bad confirmation, old sessions and running jobs',async()=>{
  assert.equal((await req('/api/workspace','alice',{method:'DELETE',body:'{}'})).status,400);
  assert.equal((await req('/api/workspace','stale',del('stale'))).status,409);
@@ -49,6 +63,6 @@ test('isolated workspace deletion removes local records, leaves other owner and 
  assert.equal(await store.get('users','alice'),null);
  for(const name of ['sessions','connections','events','memories'])assert.equal((await store.findBy(name,{userId:'alice'})).length,0);
  assert.ok(await store.get('users','bob'));assert.equal((await store.findBy('events',{userId:'bob'})).length,1);
- assert.equal((await store.findBy('audit',{userId:'alice'})).length,1);assert.equal((await audit.verify()).ok,true);
+ assert.equal((await store.findBy('audit',{userId:'alice'})).length,2);assert.equal((await audit.verify()).ok,true);
  assert.equal((await req('/api/workspace/export','alice')).status,401);
 });

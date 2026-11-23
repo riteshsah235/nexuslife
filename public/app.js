@@ -294,6 +294,7 @@ async function loadBrief() {
     <div class="card"><h3>${datesHeading}</h3>${datesBody}${dl.quarantinedCount ? `<p class="hint">${dl.quarantinedCount} message${dl.quarantinedCount === 1 ? ' was' : 's were'} held back as suspicious and never became tasks.</p>` : ''}<div class="card-actions"><button class="ghost" data-goto="tasks" type="button">Open Tasks</button></div></div>
     <div class="card"><h3>Your day</h3>${avail.status === 'not_checked' ? `<p>Availability was not checked${avail.label ? ': ' + esc(avail.label) : '. Connect a live calendar or import one in Settings.'}</p>` : `<p class="hint">Against ${esc(avail.label || 'your calendar')}${avail.status === 'incomplete' ? ' (some calendar items could not be fully read)' : ''}.</p><div class="flags">${busy || ''}${free || ''}${!busy && !free ? '<span class="flag info">No busy blocks found today</span>' : ''}</div>`}</div>
     <div class="card"><h3>Background</h3>${bg ? `<p>Last ${esc(bg.kind)} work: <strong>${esc(bg.status)}</strong>${bg.finishedAt ? ' · ' + esc(fmtTime(bg.finishedAt)) : ''}${bg.error ? '<br><span class="meta">' + esc(bg.error) + '</span>' : ''}</p>` : '<p>No background work has run yet.</p>'}<div class="card-actions"><button class="ghost" data-goto="activity" type="button">Open Activity</button></div></div>
+    ${brief.wellness ? `<div class="card"><h3>Room for a break</h3><p class="hint">${esc(brief.wellness.note)}</p>${brief.wellness.suggestions.length?`<ul>${brief.wellness.suggestions.map(s=>`<li>${esc(s.text)} After ${esc(fmtTime(s.after))}</li>`).join('')}</ul>`:'<p>No specific break suggestion from the checked windows.</p>'}</div>`:''}
     ${brief.dayReview ? `<div class="card"><h3>Evening review</h3><p>Today in this workspace: <strong>${brief.dayReview.processedToday}</strong> message${brief.dayReview.processedToday === 1 ? '' : 's'} processed, <strong>${brief.dayReview.completedToday}</strong> task${brief.dayReview.completedToday === 1 ? '' : 's'} completed, <strong>${brief.dayReview.stillOpen}</strong> still open${brief.dayReview.quarantinedToday ? `, <strong>${brief.dayReview.quarantinedToday}</strong> held back as suspicious` : ''}.</p><p class="hint">${esc(brief.dayReview.note)}</p></div>` : ''}`;
   document.querySelectorAll('#brief-body [data-goto]').forEach((b) => b.addEventListener('click', () => {
     document.querySelector(`.tab[data-tab="${b.dataset.goto}"]`)?.click();
@@ -449,8 +450,13 @@ async function loadAudit() {
 async function loadMemory() {
   const { memories } = await api('/api/memories');
   $('#memory-list').innerHTML = memories.length
-    ? memories.map((m) => `<div class="memory-item"><span>${esc(m.text)}</span><button class="ghost" data-delmem="${m.id}">Delete</button></div>`).join('')
+    ? memories.map((m) => `<div class="memory-item"><span>${esc(m.text)}</span><div class="card-actions"><button class="ghost" data-editmem="${m.id}">Edit</button><button class="ghost" data-delmem="${m.id}">Delete</button></div></div>`).join('')
     : '<div class="empty">No memories yet.</div>';
+  document.querySelectorAll('[data-editmem]').forEach(b=>b.addEventListener('click',async()=>{
+    const memory=memories.find(m=>m.id===b.dataset.editmem);
+    const text=prompt('Edit your saved memory',memory?.text || '');if(text===null)return;
+    try{await api('/api/memories/'+b.dataset.editmem,{method:'PUT',body:JSON.stringify({text})});toast('Memory updated.');await loadMemory();}catch(err){toast(err.message);}
+  }));
   document.querySelectorAll('[data-delmem]').forEach((b) => b.addEventListener('click', async () => {
     await api(`/api/memories/${b.dataset.delmem}`, { method: 'DELETE' });
     toast('Memory deleted.');
@@ -575,3 +581,13 @@ function loadPrivacy() {
     catch(err){$('#delete-result').textContent=err.message;button.disabled=false;}
   });
 }
+
+$('#study-pdf-run').addEventListener('click',async()=>{
+ const file=$('#study-pdf').files[0];const el=$('#study-pdf-result');if(!file){el.textContent='Choose a text PDF first.';return;}if(file.size>512000){el.textContent='File exceeds 500 KB.';return;}
+ const button=$('#study-pdf-run');button.disabled=true;el.textContent='Reading text locally on the app server...';
+ try{const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);const r=await api('/api/knowledge/pdf',{method:'POST',body:JSON.stringify({base64:btoa(binary)})});el.innerHTML=`<p>${esc(r.note)}</p>${r.quarantined?'':`<p>${esc(r.summary)}</p><ul>${r.checklist.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>${r.deadline?`<p>Unconfirmed date found: ${esc(fmtTime(r.deadline))}</p>`:''}`}`;}catch(err){el.textContent=err.message;}finally{button.disabled=false;}
+});
+
+$('#manual-pack-run').addEventListener('click',async()=>{
+ const el=$('#manual-pack-result');try{const r=await api('/api/packs/prepare',{method:'POST',body:JSON.stringify({kind:$('#manual-pack-kind').value,text:$('#manual-pack-text').value})});el.innerHTML=`<p>${esc(r.note)}</p>${r.quarantined?'':`<ul>${r.checklist.map(t=>`<li>${esc(t.text)} (unconfirmed)</li>`).join('')}</ul><h4>Questions to settle</h4><ul>${r.questions.map(q=>`<li>${esc(q)}</li>`).join('')}</ul>${r.deadline?`<p>Date found: ${esc(fmtTime(r.deadline))}, unconfirmed</p>`:''}`}`;}catch(err){el.textContent=err.message;}
+});

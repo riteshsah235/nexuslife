@@ -22,18 +22,18 @@ export const PACKS = [
 export const PENDING_PACKS = [
   {
     id: 'scout-briefs',
-    name: 'Pre-meeting briefs',
-    reason: 'Not implemented under the current primary-calendar free/busy-only design. The app reads busy windows, not event titles, people or meeting details, so it cannot prepare meeting-specific briefs. The granted calendar.readonly OAuth scope is technically broader than the data this app uses.'
+    name: 'Connected pre-meeting briefs',
+    reason: 'Automatic meeting-specific briefs are not implemented under the current primary-calendar free/busy-only design. A manual meeting-preparation checklist is available below. The app reads busy windows, not event titles, people or meeting details, so it cannot prepare meeting-specific briefs. The granted calendar.readonly OAuth scope is technically broader than the data this app uses.'
   },
   {
     id: 'wellness-rules',
     name: 'Wellness buffers',
-    reason: 'Timely break nudges are not implemented on this sleeping host. Busy-window-based suggestions could be added without event details, but are not a scheduled reminder service.'
+    reason: 'On-open busy-window break suggestions are in Brief. Timely nudges are not implemented on this sleeping host; this is not a scheduled reminder service.'
   },
   {
     id: 'devops-digest',
     name: 'Repo digest',
-    reason: 'A code-hosting connector is not implemented in this app. Adding account access or fetching private repository data needs separate approval; a local manual-input digest could be built later.'
+    reason: 'A manual-input repository checklist is available below. Automatic digests need a code-hosting connector, which is not implemented. New account access or private repository retrieval needs separate approval.'
   }
 ];
 

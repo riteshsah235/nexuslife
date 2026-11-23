@@ -547,6 +547,22 @@ route('GET', '/api/ledger', async (req, res) => {
   json(res, 200, { ...result, note: 'Read from messages you already synced. An amount here is text found in a message, not a verified transaction. No totals: synced mail is not a complete record of spending.' });
 });
 
+route('POST', '/api/packs/prepare', async(req,res)=>{
+  const session=await requireSession(req,res);if(!session)return;
+  if(session.userId===DEMO_USER)return json(res,403,{error:'Private manual input is disabled in sample mode'});
+  const body=await readBody(req).catch(()=>null);
+  try{const {prepareManualPack}=await import('./manualPacks.js');json(res,200,prepareManualPack(body?.kind,body?.text));}catch(err){json(res,400,{error:err.message});}
+});
+
+route('POST', '/api/knowledge/pdf', async(req,res)=>{
+  const session=await requireSession(req,res);if(!session)return;
+  if(session.userId===DEMO_USER)return json(res,403,{error:'Private PDF input is disabled in the shared demo'});
+  if(limited(req,'pdf',3))return json(res,429,{error:'Wait a minute before processing another PDF'});
+  const body=await readBody(req).catch(()=>null);
+  try{const {analyzePdf}=await import('./pdf.js');json(res,200,await analyzePdf(body?.base64));}
+  catch(err){json(res,400,{error:err.message});}
+});
+
 route('GET', '/api/packs', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
   const { PACKS, PENDING_PACKS } = await import('./packs.js');
@@ -635,8 +651,10 @@ route('GET', '/api/brief', async (req, res) => {
   } catch { availability = { status: 'not_checked', label: 'Availability could not be checked right now', todayBusy: [], freeToday: [] }; }
   const lastJob = jobs.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0] || null;
   const { buildEveningReview } = await import('./packs.js');
+  const {wellnessSuggestions}=await import('./manualPacks.js');
+  const wellness=wellnessSuggestions(availability);
   const dayReview = buildEveningReview({ events, tasksResult, states, now: new Date(), tzOffsetMin: config.tzOffsetMinutes });
-  json(res, 200, { ...buildBrief({ tasksResult, pendingApprovals: pending, availability, lastJob }), dayReview });
+  json(res, 200, { ...buildBrief({ tasksResult, pendingApprovals: pending, availability, lastJob }), dayReview, wellness });
 });
 
 route('GET', '/api/audit', async (req, res) => {
@@ -696,6 +714,18 @@ route('POST', '/api/memories', async (req, res) => {
   });
   await audit.append(session.userId, 'memory.created', { memoryId: mem.id });
   json(res, 200, { ok: true, memory: { ...mem, text, encText: undefined } });
+});
+
+route('PUT', '/api/memories/:id', async(req,res)=>{
+  const session=await requireSession(req,res);if(!session)return;
+  if(session.userId===DEMO_USER)return json(res,403,{error:'Personal memory editing is disabled in the shared demo'});
+  const body=await readBody(req).catch(()=>null);const text=typeof body?.text==='string'?body.text.trim():'';
+  if(!text || text.length>1000)return json(res,400,{error:'Memory text must contain 1 to 1000 characters'});
+  const mem=await store.get('memories',req.params.id);if(!mem || mem.userId!==session.userId)return json(res,404,{error:'not found'});
+  const dek=await userDek(session.userId);
+  await store.update('memories',mem.id,{encText:box.encrypt(dek,text),updatedAt:new Date().toISOString()});
+  await audit.append(session.userId,'memory.updated',{memoryId:mem.id});
+  json(res,200,{ok:true});
 });
 
 route('DELETE', '/api/memories/:id', async (req, res) => {
