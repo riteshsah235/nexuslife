@@ -58,7 +58,27 @@ after these checks pass and retained-data caveats are accurate.
 
 ## Current blockers, engineering rather than user flag approval
 
-No unified facade, production retention key, production backup/restore exercise,
-maintenance coordination or hosted encryption acceptance exists. Therefore no
+A unified facade now exists as an isolated prototype (below). No production
+retention key, production backup/restore exercise, maintenance coordination or
+hosted encryption acceptance exists. Therefore no
 live encryption enablement or rewrite is currently safe. Continue isolated
 integration tests and size/performance review without changing real records.
+
+
+## Unified facade prototype
+
+`encryptedWorkspaceStore.js` routes content and audit codecs to one explicit
+underlying PostgreSQL transaction. It rejects equal workspace/retention master
+keys. It does not add a server import, flag or migration route. Six synthetic
+PostgreSQL tests exercise v2 checkpoints/card/audit, ingress and queue dedup,
+transaction rollback, owner export/removal, separate key persistence, mixed
+migration and final verification, restart and isolated closed-backup restore.
+
+`verifyEncryptedWorkspace` scans 25 rows per page, decrypts each protected row,
+counts envelopes/plaintext and verifies the audit chain. It returns counts only,
+not keys, IDs or message text. This is a full offline scan, not bounded total
+work and not a consistent snapshot unless the caller supplies a coordinated
+transaction/maintenance context. Late plaintext insertion after a completed
+cursor pass is detected by a fresh verification pass in tests. Never interpret
+its local success as live migration, backup erasure or independent security
+acceptance.

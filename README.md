@@ -297,8 +297,8 @@ Date precision: date-only deadlines remain `YYYY-MM-DD`, without a default hour.
 - [Encrypted-content adapter](docs/encrypted-content-stage.md) is code and
   synthetic migration/restore acceptance only, not connected to live startup.
   Mail/cards/runs remain unencrypted by field in the live database. Audit has a
-  separate [retention/key-lifecycle design](docs/audit-encryption-stage.md), not
-  an implemented encryption or erasure feature. Nested audit secret fields are
+  separate [retained-audit encryption prototype](docs/audit-encryption-stage.md),
+  not connected to live records and not an erasure feature. Nested audit secret fields are
   redacted for new entries only, not retroactively scrubbed.
 
 Run `node eval/workflowLoad.mjs --parallel` for the isolated v2 synthetic path.
