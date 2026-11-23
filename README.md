@@ -32,6 +32,13 @@ A web manifest and icons support browser home-screen installation where availabl
 
 Knowledge offers private keyword retrieval across at most the latest 500 saved messages and 200 editable memories, with up to 20 matches. Every query word must match. Mail results link to saved source snapshots; memories can be edited in Memory. Suspicious messages are excluded. Search runs on the app server, queries are not saved or sent to a model, and excerpts use pattern redaction rather than full anonymisation. It is not semantic/pgvector search, web research, a complete inbox index, or proof a fact is current.
 
+Knowledge also builds an on-demand source brief from up to eight keyword-matching
+saved messages and memories. It groups source excerpts, copied action lines and
+possible dated milestones, preserving conflicting dates and date-only values.
+Each message item links to the saved source; all remain unconfirmed. Memory is
+context, never task authority. No model, new sync, web research or saved plan.
+This is rule-based synthesis, not semantic retrieval or a complete project plan.
+
 ## Four-class inbox triage
 
 Inbox triage assigns read-only rules suggestions to already-synced processed mail: Urgent, Actionable, Noise or Archive. Urgency is inferred from wording or a near timestamp, not verified importance. Date-only values stay date-only. Archive never moves a message. Suspicious messages are held back without showing their contents in triage. Open the saved source before acting, especially for security or payment asks. Existing task relevance and triage may differ for completed receipts.
