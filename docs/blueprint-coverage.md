@@ -300,3 +300,11 @@ query/id and Calendar range guards fail before network I/O. This narrows callbac
 capabilities, not process/OS isolation, independent IAM or egress enforcement:
 trusted modules still share the server process and OAuth grant. No token can be
 unread or provider request recalled by a callback revocation.
+
+Local secret hygiene/operations tranche pending publication: tracked-text
+heuristic secret scan with value-free findings and explicit skipped-file report,
+plus incident/credential-specific rotation checklist. Scanner tests use synthetic
+strings assembled in memory; no real secrets, provider changes, CI account,
+workflow execution or key rotation. Clean scan is not a full secret audit or
+history scan. Operator runner, real recovery/key custody, incident drill,
+external notification/legal review and independent IAM remain unverified.

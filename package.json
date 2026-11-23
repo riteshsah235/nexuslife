@@ -14,7 +14,8 @@
     "eval": "node eval/run.mjs",
     "eval:workflow": "node eval/workflowLoad.mjs",
     "eval:triage": "node eval/triage.mjs",
-    "eval:benchmark": "node eval/benchmark.mjs"
+    "eval:benchmark": "node eval/benchmark.mjs",
+    "security:scan": "node scripts/secretScan.mjs"
   },
   "license": "UNLICENSED",
   "devDependencies": {

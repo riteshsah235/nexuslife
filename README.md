@@ -346,3 +346,9 @@ costs an additional existing-budget inference call when separately enabled and
 workspace AI consent applies. Category-only output maps to fixed warnings;
 missing findings never approves completeness or tone. Fresh Calendar data is
 not sent. No live activation or real semantic-quality acceptance is implied.
+
+`npm run security:scan` checks current tracked text for selected persistent-secret
+patterns and reports category/line without matched values. See
+[incident and rotation preparation](docs/incident-and-rotation.md) for staged
+operator steps and blocked master-key prerequisites. No real key rotation,
+production incident drill or CI workflow activation has been performed.
