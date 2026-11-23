@@ -23,12 +23,12 @@ export const PENDING_PACKS = [
   {
     id: 'scout-briefs',
     name: 'Pre-meeting briefs',
-    reason: 'Needs a live calendar connection to know what meetings exist. This deployment reads Gmail only; Google Calendar is not connected.'
+    reason: 'The Google Calendar connection is read-only free/busy: it shows when you are busy but never event titles, people or details, so a brief cannot say what a meeting is or gather related mail. Reading event details needs a wider calendar scope that is not granted.'
   },
   {
     id: 'wellness-rules',
     name: 'Wellness buffers',
-    reason: 'Break and recovery nudges need a live calendar to see how the day is packed. Not possible with read-only mail access.'
+    reason: 'Break and recovery nudges need reliable event boundaries and delivery at the right moment. The calendar is free/busy without event details, and the brief is generated only when you open the app on a host that sleeps, so timely nudges are not possible here.'
   },
   {
     id: 'devops-digest',
