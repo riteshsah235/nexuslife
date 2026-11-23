@@ -1,4 +1,5 @@
 // Read-only processing, per-workspace switches, and bounded catch-up scheduling.
+import {createInferenceMeter} from './inferenceMeter.js';
 import { reserveInferenceAttempt } from './inferenceBudget.js';
 import { WorkQueue } from './workQueue.js';
 import { runEvent } from './orchestrator.js';
@@ -38,7 +39,7 @@ export function createProcessing({ store, audit, config, services, syncGmail, no
       }
       // Never pass the original mutable global config to a tenant's pipeline.
       const scoped = { ...config, llmProvider: aiAllowed ? config.llmProvider : 'heuristic',
-        inferenceApproved: aiAllowed, enableWorkflowGraph: oldRun && !oldRun.workflow ? false : config.enableWorkflowGraph, enableDrafts: false, sendEnabled: false };
+        inferenceApproved: aiAllowed, reserveInferenceCall:createInferenceMeter(store,job.userId,now), enableWorkflowGraph: oldRun && !oldRun.workflow ? false : config.enableWorkflowGraph, enableDrafts: false, sendEnabled: false };
       const run = await runEvent({ store, audit, config: scoped, services: { getBusy: services.getBusy, calendarStatus: services.calendarStatus }, event, jobContext: {id:job.id,claimId:job.claimId} });
       if (run.state === 'failed') throw new Error('Processing failed');
       await store.update('events', event.id, { status: 'processed', processedAt: new Date(now()).toISOString() });

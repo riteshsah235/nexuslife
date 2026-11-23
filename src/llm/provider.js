@@ -39,18 +39,23 @@ needsInput (boolean) and questionForUser (string or null).`;
 
 async function call(config, instruction, text) {
   if (!inferenceReady(config) || config.inferenceApproved !== true) return null;
+  const messages=[{role:'system',content:instruction},{role:'user',content:text}];
+  if(Buffer.byteLength(JSON.stringify(messages),'utf8')>12000)throw Error('Inference input exceeds bounded allowance');
+  const reservation=config.reserveInferenceCall?await config.reserveInferenceCall():undefined;
+  if(config.reserveInferenceCall&&!reservation)throw Error('Inference token allowance reached');
   const response = await fetch(ENDPOINT, {
     method: 'POST', redirect: 'error',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${config.groqApiKey}` },
     body: JSON.stringify({ model: config.groqModel || 'openai/gpt-oss-20b',
       temperature: 0.2, max_completion_tokens: 2500, response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: instruction }, { role: 'user', content: text }] }),
+      messages }),
     signal: AbortSignal.timeout(45000)
   });
   if (!response.ok) throw new Error('Inference temporarily unavailable');
   const raw = await response.text();
   if (raw.length > 100000) throw new Error('Inference response too large');
   const data = JSON.parse(raw);
+  if(reservation)await reservation.settle(data.usage);
   const choice = data.choices?.[0];
   if (choice?.finish_reason !== 'stop' || typeof choice.message?.content !== 'string' || choice.message.content.length > 16000) throw new Error('Incomplete inference response');
   return choice.message.content;
