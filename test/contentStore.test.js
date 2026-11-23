@@ -93,3 +93,18 @@ test('bounded scan caps batch size and a corrupt checkpoint fails closed',async(
  await raw.insert('contentMigrations',{id:'content-corrupt',version:1,encrypt:true,collectionIndex:0,cursor:-1,rewritten:0,done:false});
  await assert.rejects(rewriteContentBatch(raw,box,{migrationId:'content-corrupt',encrypt:true}),/checkpoint/);
 });
+test('offline batch migration resumes after database restart and synthetic backup restores exactly',async()=>{
+ const {rewriteContentBatch}=await import('../src/contentStore.js');
+ const fs=await import('node:fs');const os=await import('node:os');const path=await import('node:path');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nl-migration-restart-'));const backup=dir+'-backup';const key='9'.repeat(64);
+ const open=async where=>{const d=new PGlite(where);const r=new PgStore((q,p)=>d.query(q,p),f=>d.transaction(tx=>f((q,p)=>tx.query(q,p))));await r.ensureSchema();return {d,r};};
+ let a,b;try{
+  a=await open(dir);const box=new CryptoBox(key);await a.r.insert('users',{id:'u',wrappedDek:box.wrapDek(box.generateDek())});
+  const docs=Array.from({length:5},(_,i)=>({id:'e'+i,userId:'u',externalId:'m'+i,bodyText:'synthetic private '+i}));for(const d of docs)await a.r.insert('events',d);
+  await a.d.close();a=null;fs.cpSync(dir,backup,{recursive:true});a=await open(dir);
+  const first=await rewriteContentBatch(a.r,box,{migrationId:'content-restart',encrypt:true,batchSize:2});assert.equal(first.rewritten,2);await a.d.close();a=await open(dir);
+  let state;for(let i=0;i<20;i++){state=await rewriteContentBatch(a.r,new CryptoBox(key),{migrationId:'content-restart',encrypt:true,batchSize:2});if(state.done)break;}
+  assert.equal(state.done,true);assert.equal(state.rewritten,5);assert.deepEqual(await new ContentStore(a.r,box).all('events'),docs);
+  const rawRows=await a.r.all('events');assert.ok(!JSON.stringify(rawRows).includes('synthetic private'));assert.ok(rawRows.every(x=>x.contentEnvelope));
+  b=await open(backup);assert.deepEqual(await b.r.all('events'),docs);assert.equal(await b.r.get('contentMigrations','content-restart'),null);
+ }finally{if(a)await a.d.close();if(b)await b.d.close();fs.rmSync(dir,{recursive:true,force:true});fs.rmSync(backup,{recursive:true,force:true});}
+});
