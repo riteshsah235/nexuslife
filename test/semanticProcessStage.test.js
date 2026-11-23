@@ -1,0 +1,3 @@
+import test from'node:test';import assert from'node:assert/strict';import{createSemanticProcessStage}from'../src/semanticProcessStage.js';
+test('staged process rejects oversized/malformed requests before launch',async()=>{const run=createSemanticProcessStage();for(const t of [[],['x'.repeat(401)],Array(129).fill('x'),[null]])await assert.rejects(run(t),/Bounded/);assert.throws(()=>createSemanticProcessStage({timeoutMs:120001}),/timeout/);});
+test('staged process unavailable is generic, bounded and frees single-flight slot',async()=>{const run=createSemanticProcessStage({timeoutMs:1});const first=run(['Synthetic']);await assert.rejects(run(['Other']),/busy/);await assert.rejects(first,/unavailable/);await assert.rejects(run(['After completion']),/unavailable/);});

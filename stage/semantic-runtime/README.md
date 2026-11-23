@@ -38,3 +38,15 @@ Do not activate, upload real mail, add an external provider or change host capac
 because this local probe works. License notice, model integrity, source fencing,
 owner export/removal, recovery, capacity and hosted synthetic acceptance remain
 separate checks. Current app publication is blocked independently.
+
+Additional local bounded stress:128 sequential400-character synthetic English
+chunks used about178MB peak RSS; actual staged subprocess with empty environment
+returned two valid384-dimensional vectors. A fresh pinned integrity probe peaked
+about188MB. Parent serializes one child, caps input/output and120-second runtime,
+kills on failure/timeout and waits for child closure before releasing the slot.
+The96MB V8 limit does not cap native ONNX allocations. This is not OS network
+isolation; fetch is blocked and remote model loading disabled, but native runtime
+still shares the host security boundary. A memory/cgroup acceptance and combined
+app/PDF load are still required. The tokenizer caps256 word pieces, which can
+truncate some400-character inputs; exact excerpt spans show supplied chunks, not
+a guarantee every character influenced the vector.

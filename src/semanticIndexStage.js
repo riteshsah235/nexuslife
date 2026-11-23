@@ -10,10 +10,12 @@ export function semanticSources(userId,rows){
   if(row.userId!==userId)throw Error('Semantic source owner mismatch');
   if(typeof row.id!=='string'||!row.id||row.id.length>200||!['message','memory','context','decision','saved-pdf'].includes(row.kind)||typeof row.text!=='string'||row.text.length>16000||typeof row.title!=='string'||row.title.length>180)throw Error('Invalid semantic source');
   const key=row.kind+':'+row.id;if(keys.has(key))throw Error('Duplicate semantic source');keys.add(key);
-  if(row.quarantined||row.status==='superseded'||heuristicExtract(row.title+'\n'+row.text).injectionSuspected){heldBack++;continue;}
+  if(row.quarantined||(['context','decision'].includes(row.kind)&&row.status!=='active')||row.status==='superseded'||heuristicExtract(row.title+'\n'+row.text).injectionSuspected){heldBack++;continue;}
   if(row.kind==='saved-pdf'&&(!Number.isInteger(row.page)||row.page<1||row.page>10||typeof row.eventId!=='string'))throw Error('PDF source binding required');
   sources.push({id:row.id,kind:row.kind,title:row.title,text:row.text,...(row.kind==='saved-pdf'?{eventId:row.eventId,page:row.page}:{})});
  }
+ const parents=new Set(sources.filter(s=>s.kind==='message').map(s=>s.id));
+ for(let i=sources.length-1;i>=0;i--)if(sources[i].kind==='saved-pdf'&&!parents.has(sources[i].eventId)){sources.splice(i,1);heldBack++;}
  sources.sort((a,b)=>(a.kind+':'+a.id).localeCompare(b.kind+':'+b.id));
  return{sources,heldBack,digest:hash([userId,SEMANTIC_MODEL,sources])};
 }
@@ -34,7 +36,7 @@ export async function searchSemanticIndex({store,userId,box,dek,loadSources,embe
  const snapshot=semanticSources(userId,await loadSources(store)),rows=await store.findBy('semanticIndexes',{userId});
  const unavailable=reason=>({status:'unavailable',reason,results:[],heldBack:snapshot.heldBack});
  if(rows.length!==1||rows[0].userId!==userId||!dek)return unavailable('Build a private source-bound index first');
- if(typeof rows[0].encIndex!=='string'||rows[0].encIndex.length>2100000)return unavailable('Index size invalid; rebuild required');
+ if(typeof rows[0].encIndex!=='string'||!rows[0].encIndex.startsWith('v1:')||rows[0].encIndex.length>2100000)return unavailable('Index size invalid; rebuild required');
  let p;try{p=JSON.parse(box.decrypt(dek,rows[0].encIndex));}catch{return unavailable('Index unreadable; rebuild required');}
  if(!p||typeof p!=='object'||p.version!==1||p.userId!==userId||p.model!==SEMANTIC_MODEL||p.digest!==snapshot.digest)return unavailable('Sources or model changed; rebuild required');
  const chunks=chunksOf(snapshot.sources);if(hash(chunks)!==hash(p.chunks)||!validVectors(p.vectors,chunks.length))return unavailable('Index validation failed; rebuild required');
