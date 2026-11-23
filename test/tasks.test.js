@@ -195,3 +195,8 @@ test('buildBrief counts dated open tasks separately from all open tasks', () => 
   const none = buildBrief({ tasksResult: deriveTasks([event('plain2', { extraction: { summary: 's', request: 'Please check this', requestedAction: 'review', deadline: null, injectionSuspected: false } })], [], [], NOW), pendingApprovals: [], availability: { status: 'not_checked', todayBusy: [], freeToday: [] }, lastJob: null, now: NOW });
   assert.equal(none.deadlines.datedOpenCount, 0, 'date-less tasks must not count as dates found');
 });
+
+test('date-only deadlines survive task derivation without midnight or default hours',()=>{
+ const result=deriveTasks([{id:'date-only',userId:'u',subject:'Assignment',extraction:{summary:'Submit assignment',request:'Please submit',requestedAction:'review',deadline:'2026-11-26',injectionSuspected:false}}],[],[]);
+ assert.equal(result.tasks[0].deadline,'2026-11-26');
+});

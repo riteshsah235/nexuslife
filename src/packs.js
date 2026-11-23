@@ -53,7 +53,7 @@ export function deriveStudyPlan(tasksResult, now = new Date()) {
       title: t.title,
       deadline: t.deadline,
       daysLeft: Math.ceil((Date.parse(t.deadline) - now.getTime()) / 86400000),
-      overdue: Date.parse(t.deadline) < now.getTime(),
+      overdue: /^\d{4}-\d{2}-\d{2}$/.test(t.deadline) ? t.deadline < new Date(now.getTime()+330*60000).toISOString().slice(0,10) : Date.parse(t.deadline) < now.getTime(),
       unconfirmed: true,
       eventId: t.eventId,
       source: t.source || null

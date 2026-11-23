@@ -16,6 +16,8 @@ export async function exportWorkspace({ store, userId, box }) {
 }
 export async function deleteWorkspaceData({store,userId}) {
   return store.mutate(async tx => {
+    const prefs = await tx.findBy('processing',{userId});
+    if(prefs.some(p=>p.autoSync)) return {ok:false,busy:true};
     const jobs = await tx.findBy('jobs',{userId});
     if (jobs.some(j => j.status === 'running')) return {ok:false,busy:true};
     // Never remove the shared demo through this helper.

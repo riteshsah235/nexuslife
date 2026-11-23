@@ -1,3 +1,4 @@
+import {redactForInference} from './llm/provider.js';
 // Tasks and briefing: read-only derivations over mail the workspace already
 // synced. Nothing here re-reads an inbox, invents a date, or treats an
 // extracted line as a confirmed commitment. Deadlines come from message
@@ -73,12 +74,12 @@ export function deriveTasks(events, taskStates, runs = [], now = new Date()) {
     if (!isActionableEvent(event, ex, request, summary)) continue;
     const id = `task-${event.id}`;
     const stateDoc = stateByTask.get(id);
-    const deadline = ex.deadline && Number.isFinite(Date.parse(ex.deadline)) ? new Date(ex.deadline).toISOString() : null;
+    const deadline = ex.deadline && Number.isFinite(Date.parse(ex.deadline)) ? (/^\d{4}-\d{2}-\d{2}$/.test(ex.deadline) ? ex.deadline : new Date(ex.deadline).toISOString()) : null;
     tasks.push({
       id,
       eventId: event.id,
       userId: event.userId,
-      title: (request || summary || 'Review this message').slice(0, 180),
+      title: redactForInference(request || summary || 'Review this message').slice(0, 180),
       requestedAction: ex.requestedAction || 'review',
       deadline,
       // Honesty rule: a parsed deadline is a date found in message text,
@@ -137,8 +138,9 @@ function mergeRanges(ranges) {
 export function buildBrief({ tasksResult, pendingApprovals, availability, lastJob, now = new Date() }) {
   const horizon = now.getTime() + 48 * 3600000;
   const open = tasksResult.tasks.filter((t) => t.status === 'open');
-  const overdue = open.filter((t) => t.deadline && Date.parse(t.deadline) < now.getTime());
-  const dueSoon = open.filter((t) => t.deadline && Date.parse(t.deadline) >= now.getTime() && Date.parse(t.deadline) <= horizon);
+  const localDay = new Date(now.getTime()+330*60000).toISOString().slice(0,10);
+  const overdue = open.filter((t) => t.deadline && (/^\d{4}-\d{2}-\d{2}$/.test(t.deadline) ? t.deadline < localDay : Date.parse(t.deadline) < now.getTime()));
+  const dueSoon = open.filter((t) => t.deadline && !overdue.includes(t) && Date.parse(t.deadline) <= horizon);
   return {
     generatedAt: now.toISOString(),
     note: 'Generated when you opened this page. It is not a scheduled morning delivery, and dates found in message text are unconfirmed until you check the source.',

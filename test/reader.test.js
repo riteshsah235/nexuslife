@@ -100,3 +100,22 @@ test('an invalid USER_TIMEZONE falls back to UTC instead of breaking parsing', (
   const utc = heuristicExtract('Can we meet on 5 Dec 2026 at 3pm to discuss?', { now });
   assert.equal(utc.proposedTimes[0].start, '2026-12-05T15:00:00.000Z');
 });
+
+
+test('date-only deadlines stay date-only, explicit GMT and IST preserve instants',()=>{
+ const now=new Date('2026-11-21T10:00:00Z');
+ try{
+ setLocalTimezone('Asia/Kolkata');
+ assert.equal(heuristicExtract('Deadline is 2026-11-26.',{now}).deadline,'2026-11-26');
+ assert.equal(heuristicExtract('Deadline is 26 Nov 2026.',{now}).deadline,'2026-11-26');
+ assert.equal(heuristicExtract('Deadline is Thu, 26 Nov 2026 09:00:00 GMT.',{now}).deadline,'2026-11-26T09:00:00.000Z');
+ assert.equal(heuristicExtract('Deadline is 26 Nov 2026 09:00 IST.',{now}).deadline,'2026-11-26T03:30:00.000Z');
+ assert.equal(heuristicExtract('Deadline is 2026-11-26T09:00:00+05:30.',{now}).deadline,'2026-11-26T03:30:00.000Z');
+ }finally{setLocalTimezone('UTC');}
+});
+test('derived extraction redacts common codes and keys while source input is unchanged',()=>{
+ const input='Invoice INR 649. Your verification code is 482913. API key gsk_testsecretabcdef.';
+ const ex=heuristicExtract(input);
+ assert.ok(!ex.summary.includes('482913'));assert.ok(!ex.request.includes('482913'));assert.ok(!ex.summary.includes('gsk_testsecretabcdef'));
+ assert.ok(input.includes('482913'));
+});

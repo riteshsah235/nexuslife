@@ -242,3 +242,6 @@ The Privacy tab states the actual managed Mode A trust boundary. OAuth credentia
 ### Blueprint status, not a public-launch claim
 
 This implementation covers the private read-only core, deterministic policy/review flow, queue/retries, task/brief/ledger views, user memory create/view/delete, per-workspace study/travel packs, rules evaluations, injection tests and basic portability controls. It does not complete every blueprint milestone: scheduled daily deliveries, multi-user beta validation, PDF-content extraction, memory editing, passkeys, production KMS, enclaves, independent penetration testing, measured model-quality KPIs, Google verification/CASA and legal compliance review remain incomplete. Sending and Gmail draft creation remain intentionally disabled. The displayed on-open evening review is not the scheduled evening cycle.
+
+
+Date precision: date-only deadlines remain `YYYY-MM-DD`, without a default hour. Explicit ISO offsets and RFC-style GMT/UTC/IST times preserve their instant; displayed timed values name their timezone. Common code/secret patterns are redacted from new extraction output and derived Task/Ledger summaries. Provider-transmission redaction is a separate step; saved source snapshots remain readable private mail and can contain sensitive text. Pattern matching is not a complete credential detector.

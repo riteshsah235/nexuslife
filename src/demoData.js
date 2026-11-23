@@ -93,7 +93,7 @@ export function demoEvents(userId) {
       subject: 'Invoice: your subscription renewal',
       date: new Date().toISOString(),
       snippet: 'Your subscription renews soon. Amount due: INR 649.00.',
-      bodyText: `Your subscription renews on ${new Date(daysFromNow(6)).toUTCString()}.\nAmount due: INR 649.00. Card ending 4242 will be charged. OTP for support calls is 882211.\n\nQuestions? Reply to this email.\n\nStreamflix Billing\nbilling@streamflix.example.com`,
+      bodyText: `Your subscription renews on ${new Date(daysFromNow(6)).toUTCString()}.\nAmount due: INR 649.00. This is a synthetic invoice, not a real charge.\n\nQuestions? Reply to this email.\n\nStreamflix Billing\nbilling@streamflix.example.com`,
       attachments: [{ filename: 'invoice-1042.pdf', mimeType: 'application/pdf', size: 31200 }],
       receivedAt: new Date().toISOString(),
       status: 'new',

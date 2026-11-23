@@ -3,6 +3,7 @@
 // the output passes the same strict schema, and every field stays "tainted"
 // downstream - Policy Guard enforces what tainted values may not do.
 
+import { redactForInference } from './llm/provider.js';
 import { llmExtract } from './llm/provider.js';
 
 const MONTHS = {
@@ -16,6 +17,7 @@ export function validateExtraction(raw) {
   const str = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
   const iso = (v) => {
     if (typeof v !== 'string') return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,10) === v ? v : null;
     const t = Date.parse(v);
     return Number.isFinite(t) ? new Date(t).toISOString() : null;
   };
@@ -43,13 +45,17 @@ export function validateModelExtraction(raw) {
     typeof raw.request !== 'string' || raw.request.length > 200 ||
     !['reply','schedule','review','none','other'].includes(raw.requestedAction) ||
     typeof raw.injectionSuspected !== 'boolean' ||
-    !(raw.deadline === null || iso(raw.deadline)) || !Array.isArray(raw.proposedTimes) || raw.proposedTimes.length > 5 ||
+    !(raw.deadline === null || iso(raw.deadline) || (typeof raw.deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.deadline) && Number.isFinite(Date.parse(raw.deadline)))) || !Array.isArray(raw.proposedTimes) || raw.proposedTimes.length > 5 ||
     raw.proposedTimes.some(t => !t || !iso(t.start) || !iso(t.end) || Date.parse(t.end) <= Date.parse(t.start)) ||
     !(raw.attachmentSummary === null || typeof raw.attachmentSummary === 'string')) return null;
   return validateExtraction(raw);
 }
 
 function parseLooseDate(text, now) {
+  // Honour explicit RFC-style GMT/UTC and named IST before local-time parsing.
+  const zoned = text.match(/(?:\d{1,2}\s+[A-Za-z]{3,9}|[A-Za-z]{3,9}\s+\d{1,2})\s+20\d{2}\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?\s*(?:GMT|UTC|IST|[+-]\d{4})\b/i);
+  if (zoned) { const t = Date.parse(zoned[0].replace(/\bIST\b/i,'+0530')); return Number.isFinite(t) ? new Date(t).toISOString() : null; }
+
   // "Nov 23", "23 November", "2026-11-23", optional time like "3pm" / "15:00" nearby
   const isoM = text.match(/\b(20\d{2})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?)?/);
   if (isoM) {
@@ -76,7 +82,7 @@ function parseLooseDate(text, now) {
         if (ap === 'pm' && hour < 12) hour += 12;
         if (ap === 'am' && hour === 12) hour = 0;
       }
-      const year = now.getUTCFullYear();
+      const year = Number(text.match(/\b(20\d{2})\b/)?.[1] || now.getUTCFullYear());
       return buildDate(year, mon, day, hour, minute, now);
     }
   }
@@ -105,6 +111,10 @@ function wallToUtc(year, mon, day, hour, minute) {
 }
 
 function buildDate(year, mon, day, hour, minute, now) {
+  const check = new Date(Date.UTC(year,mon,day));
+  if(check.getUTCMonth() !== mon || check.getUTCDate() !== day) return null;
+  if(hour === null) return `${year}-${String(mon+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+
   const t = wallToUtc(year, mon, day, hour === null ? 9 : hour, minute || 0);
   if (!Number.isFinite(t)) return null;
   let d = new Date(t);
@@ -114,8 +124,8 @@ function buildDate(year, mon, day, hour, minute, now) {
 }
 
 export function heuristicExtract(text, { now = new Date() } = {}) {
-  const body = String(text).slice(0, 12000);
-  const emailM = body.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/);
+  const body = redactForInference(String(text).slice(0, 12000));
+  const emailM = String(text).match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/);
   const firstLines = body.split(/\r?\n/).filter((l) => l.trim()).slice(0, 12).join(' ');
   // Try every deadline-ish phrase, not just the first: \"submit your report\"
   // matches the keyword but carries no date; \"deadline is 28 November\" does.
@@ -131,7 +141,7 @@ export function heuristicExtract(text, { now = new Date() } = {}) {
   const meetM = body.match(/(?:meet|call|viva|interview|slot|at)\b[^.\n]{0,120}/gi) || [];
   for (const seg of meetM.slice(0, 3)) {
     const start = parseLooseDate(seg, now);
-    if (start && /\d{1,2}\s*(?::\d{2})?\s*(?:am|pm)\b|:\d{2}/i.test(seg)) {
+    if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start) && /\d{1,2}\s*(?::\d{2})?\s*(?:am|pm)\b|:\d{2}/i.test(seg)) {
       proposedTimes.push({ start, end: new Date(Date.parse(start) + 30 * 60000).toISOString() });
     }
   }
@@ -176,5 +186,8 @@ export async function extractStructured(config, untrustedText, opts = {}) {
     result = local;
     extractor = 'heuristic';
   }
+  if (local.deadline) result.deadline = local.deadline;
+  result.summary = redactForInference(result.summary);
+  result.request = redactForInference(result.request);
   return { extraction: result, extractor, tainted: true };
 }

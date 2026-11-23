@@ -59,7 +59,7 @@ export async function draftReply(config, { extraction, conflicts, freeSlots, cal
     const lines = [greet, '', `Thanks for your email${subject ? ` about "${subject}"` : ''}.`];
     if (conflictNote) lines.push('', conflictNote);
     if (slotLines.length) lines.push('', 'Would any of these times work instead?', ...slotLines);
-    if (extraction.deadline) lines.push('', `I have noted the deadline of ${fmtSlot(extraction.deadline, tzOffsetMin)}.`);
+    if (extraction.deadline) lines.push('', `I have noted the deadline of ${(/^\d{4}-\d{2}-\d{2}$/.test(extraction.deadline) ? extraction.deadline + ' (date only)' : fmtSlot(extraction.deadline, tzOffsetMin))}.`);
     lines.push('', 'Best,', userName);
     draft = {
       subject: subject ? `Re: ${subject.replace(/^Re:\s*/i, '')}` : 'Re: your email',

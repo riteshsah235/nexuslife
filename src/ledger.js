@@ -1,3 +1,4 @@
+import {redactForInference} from './llm/provider.js';
 // Ledger: payment-related messages read from mail the workspace already
 // synced. Amounts are text found in messages and stay labelled unconfirmed;
 // no totals are computed because synced mail is not a complete record of
@@ -26,7 +27,7 @@ export function deriveLedger(events) {
       id: `ledger-${event.id}`,
       eventId: event.id,
       userId: event.userId,
-      label: (ex.summary || event.subject || 'Payment-related message').slice(0, 180),
+      label: redactForInference(ex.summary || event.subject || 'Payment-related message').slice(0, 180),
       // The exact matched text ("INR 499"), not a parsed number: parsing
       // would imply a verified figure this view cannot give.
       amountText: m[0].trim(),
