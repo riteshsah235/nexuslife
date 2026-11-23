@@ -13,7 +13,7 @@ export function triageInbox(events, runs = [], now = new Date()) {
     const text=[e.subject,ex.request,ex.summary].filter(Boolean).join(' ');
     const settledNotice=/no (?:further )?action (?:is )?(?:required|needed|necessary)|for your records/i.test(text) && /\b(payment (?:succeeded|received|complete)|paid successfully|receipt|delivered|refund (?:issued|processed))\b/i.test(text);
     if(settledNotice)task=null;
-    const consequentialNotice=/\b(security alert|sign[- ]?in|login|password (?:changed|reset)|account (?:access|change|suspended|locked)|suspicious activity|unrecognized|unauthori[sz]ed|delivery (?:status|failed|failure|delayed|delay)|undeliverable|mail delivery subsystem|message (?:not delivered|bounced)|payment (?:failed|declined)|renewal failed)\b/i.test([text,e.snippet,e.bodyText].join(' '));
+    const consequentialNotice=/\b(security alert|sign[- ]?in|login|password (?:changed|reset)|account (?:access|change|suspended|locked)|suspicious activity|unrecognized|unauthori[sz]ed|delivery (?:status|failed|failure|delayed|delay)|undeliverable|mail delivery subsystem|message (?:not delivered|bounced)|payment (?:failed|declined)|renewal failed)\b/i.test([e.subject,ex.request,ex.summary].filter(Boolean).join(' ').slice(0,1000));
     if(consequentialNotice){
       label='Actionable';reason='Review needed: this may concern account security, access, payment or delivery. No explicit task was confirmed. Verify in the service directly; do not treat a message or its links as trusted.';
     }else if(task){

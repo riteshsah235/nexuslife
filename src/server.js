@@ -19,6 +19,7 @@ import * as gmail from './google/gmail.js';
 import * as calendar from './google/calendar.js';
 import { authenticateFirebase } from './firebaseAuth.js';
 
+import { inferenceBudgetStatus } from './inferenceBudget.js';
 import { createProcessing } from './processing.js';
 import { inferenceReady } from './llm/provider.js';
 
@@ -421,9 +422,9 @@ route('GET', '/api/processing', async (req, res) => {
   const prefs = await processing.settings(session.userId);
   const jobs = (await store.findBy('jobs', { userId: session.userId })).slice(-50).reverse()
     .map(({ id, kind, status, attempts, createdAt, startedAt, finishedAt, availableAt, error, result }) => ({ id, kind, status, attempts, createdAt, startedAt, finishedAt, availableAt, error, result }));
-  json(res, 200, { settings: prefs, jobs, inferenceAvailable: inferenceReady(config),
+  json(res, 200, { settings: prefs, jobs, budget:await inferenceBudgetStatus(store,session.userId,new Date().toISOString().slice(0,10)), inferenceAvailable: inferenceReady(config),
     inferenceProvider: 'Groq', model: config.groqModel,
-    limit: 'Up to 40 AI-processed messages daily across this private beta. Falls back to labelled rules/templates on limits or errors.',
+    limit: 'Up to 10 AI processing attempts per workspace and 40 across this private beta per UTC day. Retries count; these are attempts, not token or cost measurements. Falls back to labelled rules/templates on limits or errors.',
     schedule: 'Hourly while the server is awake. Free hosting sleeps when idle; due work catches up on wake. Not continuous monitoring.' });
 });
 route('PUT', '/api/processing', async (req, res) => {

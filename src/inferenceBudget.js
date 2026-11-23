@@ -15,3 +15,8 @@ export async function reserveInferenceAttempt(store, userId, day) {
     return true;
   });
 }
+
+export async function inferenceBudgetStatus(store,userId,day){
+  const owner=await store.get('budgets','inference-owner-'+encodeURIComponent(userId)+'-'+day);
+  return {day,timezone:'UTC',attempts:owner?.count || 0,limit:10,remaining:Math.max(0,10-(owner?.count || 0)),unit:'processing attempts, including retries; not tokens or costs'};
+}

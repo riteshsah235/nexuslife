@@ -59,3 +59,9 @@ test('turning AI off is effective for future queued work',async()=>{
   assert.equal((await request('/api/processing','alice','PUT',{autoSync:false,aiEnabled:false})).status,200);
   assert.equal((await(await request('/api/processing','alice')).json()).settings.aiEnabled,false);
 });
+test('budget status exposes only caller attempts, no deployment usage',async()=>{
+ const {reserveInferenceAttempt}=await import('../src/inferenceBudget.js');const day=new Date().toISOString().slice(0,10);
+ await reserveInferenceAttempt(store,'alice',day);
+ const alice=await(await request('/api/processing','alice')).json();const bob=await(await request('/api/processing','bob')).json();
+ assert.equal(alice.budget.attempts,1);assert.equal(bob.budget.attempts,0);assert.equal(alice.budget.limit,10);assert.equal(alice.budget.global,undefined);
+});
