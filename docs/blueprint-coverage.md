@@ -279,3 +279,14 @@ hosting catches up late. Rules can miss urgency. Disable releases only untouched
 unclaimed batch jobs atomically with preference save; retry backoff is preserved.
 No real workspace switch was changed. This is local job grouping, not completed
 continuous event mesh, a guaranteed midday cycle or measured token savings.
+
+Local default-off advisory reply judge (ENABLE_REPLY_JUDGE), not published or
+activated. One extra tool-free call on the existing Groq route, with existing
+workspace consent, reservation, token allowance, timeout and response-size limits.
+Only pre-Calendar drafting facts and suggestion are supplied; no appended private
+availability, original raw source/PDF, memory or tools. Strict category-only
+output becomes fixed review hints, never model-written instructions, score,
+approval or factual verification. Errors/quota limits are unavailable, not passed.
+Deterministic checks and pattern warnings remain authoritative. No claim of a
+stronger/different model, semantic accuracy study or independent quality proof.
+Any activation needs separate scope/hosted review; no real provider call was made.

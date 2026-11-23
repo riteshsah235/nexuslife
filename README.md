@@ -339,3 +339,10 @@ security/payment patterns, dates and attachments stay immediate. Classification
 is fallible; saved sources remain visible and turning off releases untouched
 batch jobs. Free hosting may process late. This does not combine provider requests,
 add a service or promise reduced cost. Default off, no real preference changed.
+
+`ENABLE_REPLY_JUDGE=false` stages an optional tool-free advisory review of a
+provider-written suggestion against the same pre-Calendar drafting facts. It
+costs an additional existing-budget inference call when separately enabled and
+workspace AI consent applies. Category-only output maps to fixed warnings;
+missing findings never approves completeness or tone. Fresh Calendar data is
+not sent. No live activation or real semantic-quality acceptance is implied.

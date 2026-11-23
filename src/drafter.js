@@ -1,3 +1,4 @@
+import{judgeReply}from'./replyJudge.js';
 // Drafter: produces the reply the approval card will show. Recipients come
 // from the event's own thread metadata (never from extracted text). LLM when
 // configured; a deterministic template otherwise.
@@ -47,6 +48,9 @@ export async function draftReply(config, { extraction, conflicts, freeSlots, cal
     }
   } catch { draft = null; }
 
+  // Judge only the provider/template suggestion before adding private Calendar facts.
+  let modelReview=draft?await judgeReply(config,facts,draft):{version:1,status:config.enableReplyJudge?'unavailable':'disabled',findings:[]};
+
   if (draft && calendarDerived && !draft.needsInput && (conflictNote || slotLines.length)) {
     const extra = [];
     if (conflictNote) extra.push(conflictNote);
@@ -69,6 +73,7 @@ export async function draftReply(config, { extraction, conflicts, freeSlots, cal
   }
 
   return {
+    modelReview,
     to: [senderEmail].filter(Boolean),
     subject: draft.subject,
     bodyText: draft.bodyText,

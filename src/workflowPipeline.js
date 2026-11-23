@@ -1,3 +1,4 @@
+import{validModelReview}from'./replyJudge.js';
 // Fixed read-only DAG adapter. No provider write service is accepted here.
 import{buildReadPlan}from'./readPlan.js';
 import{assessReplyQuality}from'./replyQuality.js';
@@ -12,7 +13,7 @@ import { detectConflicts, findFreeSlots, mergeBusy } from './chronos.js';
 import { randomId } from './config.js';
 const object = x => x && typeof x === 'object' && !Array.isArray(x);
 const text = (x,n) => typeof x === 'string' && x.length <= n;
-const draftValid = d => object(d) && Array.isArray(d.to) && d.to.length <= 10 && d.to.every(t=>text(t,320)) && text(d.bodyText,20000) && text(d.subject,1000);
+const draftValid = d => object(d) && validModelReview(d.modelReview) && Array.isArray(d.to) && d.to.length <= 10 && d.to.every(t=>text(t,320)) && text(d.bodyText,20000) && text(d.subject,1000);
 const timeRange = x => object(x) && text(x.start,40) && text(x.end,40) && Number.isFinite(Date.parse(x.start)) && Date.parse(x.end)>Date.parse(x.start);
 const verificationValid = v => object(v) && typeof v.ok === 'boolean' && Array.isArray(v.checks) && v.checks.length <= 30 && v.checks.every(c=>object(c) && text(c.name,100) && typeof c.ok==='boolean' && text(c.detail,2000));
 const policyValid = p => object(p) && ['auto','approval','blocked','none'].includes(p.verdict) && Array.isArray(p.reasons) && p.reasons.length<=20 && p.reasons.every(r=>text(r,1000));
