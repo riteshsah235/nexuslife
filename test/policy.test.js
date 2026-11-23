@@ -68,3 +68,6 @@ test('Never blocks every supported action even with an external recipient',()=>{
   const d=decide({actionType,delegations:{[actionType]:'L4'},sendEnabled:true,payload:{to:['outside@example.invalid']},allowedRecipients:[]});assert.equal(d.verdict,'blocked',actionType);
  }
 });
+test('mail deletion cannot become auto even with a persisted excessive level',()=>{
+ assert.equal(ACTION_TYPES['delete.email'].maxLevel,'L2');const r=decide({actionType:'delete.email',delegations:{'delete.email':'L3'}});assert.equal(r.verdict,'approval');assert.equal(decide({actionType:'delete.email'}).verdict,'blocked');
+});

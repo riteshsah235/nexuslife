@@ -11,7 +11,7 @@ export const ACTION_TYPES = {
   'draft.create':   { label: 'Create Gmail draft',       defaultLevel: 'L2', maxLevel: 'L3' },
   'email.send':     { label: 'Send email',               defaultLevel: 'L2', maxLevel: 'L2' },
   'archive.email':  { label: 'Archive mail',             defaultLevel: 'L3', maxLevel: 'L3' },
-  'delete.email':   { label: 'Delete mail',              defaultLevel: 'L4', maxLevel: 'L4' },
+  'delete.email':   { label: 'Delete mail',              defaultLevel: 'L4', maxLevel: 'L2' },
   'payment':        { label: 'Move money',               defaultLevel: 'L4', maxLevel: 'L2' },
   'share.external': { label: 'Share with new recipient', defaultLevel: 'L2', maxLevel: 'L2' },
 };

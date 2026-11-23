@@ -8,3 +8,6 @@ test('only explicit recent step-up timestamp counts, not session or login time',
 test('Google step-up requests identity only, max_age zero and PKCE, never new Gmail scopes',async()=>{
  const{authUrl}=await import('../src/google/oauth.js');const{loadConfig}=await import('../src/config.js');const url=new URL(authUrl({config:loadConfig({GOOGLE_CLIENT_ID:'synthetic'}),redirectUri:'https://example.invalid/callback',state:'state',nonce:'nonce',challenge:'challenge',purpose:'stepup'}));assert.equal(url.searchParams.get('max_age'),'0');assert.equal(url.searchParams.get('scope'),'openid email profile');assert.equal(url.searchParams.get('code_challenge_method'),'S256');assert.equal(url.searchParams.get('prompt'),'select_account');
 });
+test('deletion auto level is rejected, Never remains available',()=>{
+ assert.throws(()=>delegationChange({},{'delete.email':'L3'}));assert.equal(delegationChange({},{'delete.email':'L4'}).loosens,false);
+});
