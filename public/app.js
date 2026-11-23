@@ -339,17 +339,20 @@ async function loadLedger() {
   const data = await api('/api/ledger');
   $('#ledger-count').textContent = data.entries.length ? data.entries.length + ' found' : '';
   const list = $('#ledger-list');
-  const notes = [];
-  if (data.withoutAmount) notes.push(`${data.withoutAmount} payment-related message${data.withoutAmount === 1 ? '' : 's'} had no readable amount and ${data.withoutAmount === 1 ? 'is' : 'are'} not listed.`);
+  const dateMentions=e=>(e.dateMentions||[]).map(d=>`<p class="hint">${esc(d.type)}: ${esc(d.date)} (date only, unconfirmed) · ${esc(d.status)}<br>Copied text: ${esc(d.text)}, source characters ${d.sourceStart+1}-${d.sourceEnd}</p>`).join('');
+  const alerts=(data.dueAlerts||[]).length?`<div class="card"><h3>Dates worth checking</h3><p class="hint">As of ${esc(data.today)} in ${esc(data.timezone)}. Dates found in saved mail, not confirmed bills or reminders. This updates when opened, no push delivery.</p>${data.dueAlerts.map(d=>`<p>${esc(d.label)}<br>${esc(d.type)} ${esc(d.date)} · ${esc(d.status)} (unconfirmed)<br>${sourceLink(d.eventId)}</p>`).join('')}</div>`:'';
+  const notices=(data.notices||[]).map(e=>`<div class="card"><h3>${esc(e.label)}</h3><p>No readable amount, not a verified bill.</p>${dateMentions(e)}${sourceLink(e.eventId)}</div>`).join('');
+  const notes = [data.sourceFormat||''];
+  if (data.withoutAmount) notes.push(`${data.withoutAmount} payment-related message${data.withoutAmount === 1 ? '' : 's'} had no readable amount. Explicit dated notices may still appear.`);
   if (data.quarantined) notes.push(`${data.quarantined} payment-looking message${data.quarantined === 1 ? ' was' : 's were'} held back as suspicious.`);
   if (!data.entries.length) {
-    list.innerHTML = `<div class="empty"><strong>No payment mentions yet.</strong><p>${state.status?.mode === 'demo' ? 'Run the sample inbox and payment-looking sample mail will appear here.' : 'Sync your inbox. When a synced message mentions a payment with a readable amount, it appears here.'}</p>${notes.length ? `<p class="hint">${esc(notes.join(' '))}</p>` : ''}</div>`;
+    list.innerHTML = alerts+notices+`<div class="empty"><strong>No payment amounts found yet.</strong><p>${state.status?.mode === 'demo' ? 'Run the sample inbox and payment-looking sample mail will appear here.' : 'Sync your inbox. When a synced message mentions a payment with a readable amount, it appears here.'}</p>${notes.length ? `<p class="hint">${esc(notes.join(' '))}</p>` : ''}</div>`;
     return;
   }
-  list.innerHTML = data.entries.map((e) => `<div class="card">
+  list.innerHTML = alerts+notices+data.entries.map((e) => `<div class="card">
     <div class="card-head"><span class="sender-avatar" aria-hidden="true">${esc((e.source?.from || 'N').charAt(0).toUpperCase())}</span><div><h4>${esc(e.amountText)} <span class="flag info">unconfirmed amount</span></h4>
     <div class="meta">${esc(e.source?.from || '')}${e.source?.date ? ' · ' + esc(fmtTime(e.source.date)) : ''}</div></div></div>
-    <p>${esc(e.label)}</p>
+    <p>${esc(e.label)}</p><p class="hint">${esc(e.kind)}. ${e.amountCandidates?.length>1?'Multiple amounts found, do not assume which is the total.':''}</p>${(e.amountCandidates||[]).map(a=>`<p class="hint">${esc(a.text)} (unconfirmed), source characters ${a.sourceStart+1}-${a.sourceEnd}</p>`).join('')}${dateMentions(e)}
     <div class="source"><strong>From</strong> ${e.source?.demo ? 'sample message' : 'message'}: ${esc(e.source?.subject || '(no subject)')}<p>${sourceLink(e.eventId)}</p></div>
   </div>`).join('') + (notes.length ? `<p class="hint">${esc(notes.join(' '))}</p>` : '');
 }

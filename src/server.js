@@ -608,7 +608,7 @@ route('GET', '/api/ledger', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
   const events = await store.findBy('events', { userId: session.userId });
   const { deriveLedger } = await import('./ledger.js');
-  const result = deriveLedger(events);
+  const result = deriveLedger(events,{timezone:config.userTimezone});
   json(res, 200, { ...result, note: 'Read from messages you already synced. An amount here is text found in a message, not a verified transaction. No totals: synced mail is not a complete record of spending.' });
 });
 

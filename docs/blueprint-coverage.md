@@ -66,6 +66,11 @@ scope source; implementation substitutions below are explicit.
 
 ## Current local work, not yet published
 
+- Ledger reads raw saved body/subject/snippet rather than trusting generated amounts,
+  preserves multiple exact amount spans, explicit ISO due/renewal/expiry dates and
+  source-linked date checks on open. No guessed relative dates, transaction totals,
+  payment authority, saved finance index or timely notification promise. Underlying
+  mail remains unencrypted pending recovery, no separate Ledger copy is saved.
 - Owner-bound saved encrypted PDF pages join Knowledge source briefs, action lines
   and possible milestones with message/page/character proof. Read-only decrypt on
   request, no new Gmail read, model input or vector index.
