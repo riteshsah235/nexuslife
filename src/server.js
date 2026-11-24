@@ -27,6 +27,7 @@ import { authenticateFirebase } from './firebaseAuth.js';
 import{traceService,workflowServiceStatus}from'./networkTrace.js';
 import {createInferenceMeter,tokenAllowanceStatus,workflowInferenceStatus,quotaAlerts} from './inferenceMeter.js';
 import { inferenceBudgetStatus } from './inferenceBudget.js';
+import { Notifier, normalizeSettings, runDueForUser, runDueForAll, listNotifications, markRead } from './cycles.js';
 import { createProcessing } from './processing.js';
 import { inferenceReady } from './llm/provider.js';
 
@@ -41,7 +42,7 @@ import { deriveTasks, briefAvailability, buildBrief } from './tasks.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest':'application/manifest+json', '.json': 'application/json', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest':'application/manifest+json', '.json': 'application/json', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
 
 const config = loadConfig();
 setLocalTimezone(config.userTimezone);
@@ -751,6 +752,57 @@ route('POST', '/api/tasks/:id/state', async (req, res) => {
   json(res, 200, { ok: true, taskId: task.id, state: doc.state });
 });
 
+// Scheduled morning and evening summaries. Off unless ENABLE_CYCLES=true. In-app only: no mail, push or other
+// delivery adapter is registered. Content is built from the same read-only builders as /api/brief.
+async function cycleContent({ userId, cycle, now }) {
+  const [events, states, runs, approvals, jobs, settings] = await Promise.all(['events', 'taskStates', 'runs', 'approvals', 'jobs', 'cycleSettings'].map(n => store.findBy(n, { userId })));
+  const tasksResult = deriveTasks(events, states, runs, now);
+  const pending = approvals.filter(a => a.status === 'pending').map(a => ({ id: a.id, subject: a.sourceEvent?.subject || '(no subject)' }));
+  const availability = { status: 'not_checked', label: 'Calendar is not read for scheduled summaries', todayBusy: [], freeToday: [] };
+  const lastJob = jobs.sort((a, b) => String(b.finishedAt || '').localeCompare(String(a.finishedAt || '')))[0] || null;
+  const brief = buildBrief({ tasksResult, pendingApprovals: pending, availability, lastJob, now });
+  if (cycle === 'morning') return { kind: 'morning-brief', brief };
+  const { buildEveningReview } = await import('./packs.js');
+  return { kind: 'evening-review', review: buildEveningReview({ events, tasksResult, states, now, tzOffsetMin: settings[0]?.tzOffsetMin ?? config.tzOffsetMinutes }), brief };
+}
+const cycleNotifier = new Notifier();
+const runCyclesFor = (userId) => runDueForUser({ store, box, userId, notifier: cycleNotifier, build: cycleContent });
+
+route('GET', '/api/cycles/settings', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const doc = (await store.findBy('cycleSettings', { userId: session.userId }))[0];
+  json(res, 200, { available: config.enableCycles, delivery: 'in-app only', settings: normalizeSettings(doc || {}) });
+});
+route('PUT', '/api/cycles/settings', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  if (session.userId === DEMO_USER) return json(res, 403, { error: 'The shared sample workspace cannot keep scheduled summaries. Sign in to a private workspace first.' });
+  if (!config.enableCycles) return json(res, 409, { error: 'Scheduled summaries are not switched on for this deployment.' });
+  const body = await readBody(req).catch(() => null);
+  let next; try { next = normalizeSettings({ ...(await store.findBy('cycleSettings', { userId: session.userId }))[0], ...(body || {}) }); } catch (e) { return json(res, 400, { error: e.message }); }
+  if (next.channels.some(c => c !== 'inapp')) return json(res, 400, { error: 'Only in-app delivery is available.' });
+  await store.upsertBy('cycleSettings', { userId: session.userId }, { id: `cycle-${session.userId}`, userId: session.userId, ...next, updatedAt: new Date().toISOString() });
+  await audit.append(session.userId, 'cycles.updated', { enabled: next.enabled });
+  json(res, 200, { ok: true, settings: next });
+});
+route('GET', '/api/notifications', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  if (config.enableCycles && session.userId !== DEMO_USER) await runCyclesFor(session.userId).catch(() => {});
+  json(res, 200, { notifications: await listNotifications({ store, box, userId: session.userId }) });
+});
+route('POST', '/api/notifications/:id/read', async (req, res) => {
+  const session = await requireSession(req, res); if (!session) return;
+  const n = await markRead({ store, userId: session.userId, id: req.params.id });
+  if (!n) return json(res, 404, { error: 'Notification not found' });
+  json(res, 200, { ok: true });
+});
+// For a future outside timer. Needs ENABLE_CYCLES and a CYCLE_TICK_SECRET of 32+ characters; otherwise it is closed.
+route('POST', '/api/internal/cycles/tick', async (req, res) => {
+  const given = String(req.headers.authorization || '').replace(/^Bearer /, '');
+  if (!config.enableCycles || config.cycleTickSecret.length < 32 || !safeEqual(given, config.cycleTickSecret)) return json(res, 404, { error: 'Not found' });
+  const results = await runDueForAll({ store, box, notifier: cycleNotifier, build: cycleContent });
+  json(res, 200, { ok: true, users: results.length, ran: results.reduce((n, r) => n + r.ran.filter(x => !x.failed).length, 0), failed: results.reduce((n, r) => n + r.ran.filter(x => x.failed).length, 0) });
+});
+
 route('GET', '/api/brief', async (req, res) => {
   const session = await requireSession(req, res); if (!session) return;
   const userId = session.userId;
@@ -1047,7 +1099,7 @@ route('POST', '/api/logout', async (req, res) => {
 // ---------- static + boot ----------
 
 function serveStatic(req, res, pathname) {
-  const PAGES = { '/': 'index.html', '/workspace': 'workspace.html', '/login': 'login.html', '/signup': 'login.html', '/about': 'about.html' };
+  const PAGES = { '/': 'index.html', '/workspace': 'workspace.html', '/login': 'login.html', '/signup': 'login.html', '/about': 'about.html', '/favicon.ico': 'favicon.svg' };
   let file = PAGES[pathname] || pathname.slice(1);
   file = path.normalize(file);
   const full = path.join(PUBLIC_DIR, file);

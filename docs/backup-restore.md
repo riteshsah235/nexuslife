@@ -59,3 +59,17 @@ What was not proven:
 - The live login path, because the scratch run had Firebase and Google switched off.
 
 Keep your own copy of the backup passphrase. The restore needs it, and nobody can read it back from storage.
+
+## Encryption migration rehearsal on a scratch copy, 24 November 2026
+
+Run on the restored real backup in a network-less scratch PostgreSQL (TLS, verify-full), not live. Script: `scripts/migrationRehearsal.mjs`. A throwaway retention key was used; nothing was kept.
+
+- Paused the maintenance gate, inventoried: 3 workspace keys and 3 retained keys valid, 124 audit rows chain-valid, all content plaintext and readable.
+- Migration finished in 10 batches. Afterwards events 20, runs 20, approvals 7, actions 1, audit 124 were all encrypted with 0 plaintext and 0 unreadable. Connections stayed encrypted.
+- Decrypting through the encrypted store gave rows identical to the originals, for all five collections. Audit chain still valid (124). A second run changed nothing. A wrong key failed. Row counts were unchanged across all collections. The gate resumed to running.
+
+Not proven: a live migration on Neon, production key custody, or the time it takes on larger data. Live migration stays unauthorized until the owner decides key custody.
+
+## Scheduled summaries
+
+`src/cycles.js` runs a morning and an evening summary once per local day per owner, with a 12 hour catch-up, 3 attempts and a 10 minute retry delay. It is off unless `ENABLE_CYCLES=true`, each owner also has to switch it on, and only in-app delivery exists. A tick endpoint (`POST /api/internal/cycles/tick`, bearer `CYCLE_TICK_SECRET` of 32+ characters) is for a future outside timer; without both it returns 404. Visiting `/api/notifications` also runs what is due for that owner. No email, push or timer is configured. Activation needs a timer choice and the two settings.

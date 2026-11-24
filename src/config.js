@@ -36,6 +36,8 @@ export function loadConfig(env = process.env) {
     enableAdaptiveWorkflow: bool(env.ENABLE_ADAPTIVE_WORKFLOW, false),
     enableParallelWorkflow: bool(env.ENABLE_PARALLEL_WORKFLOW, false),
     enableWorkflowGraph: bool(env.ENABLE_WORKFLOW_GRAPH, false),
+    enableCycles: bool(env.ENABLE_CYCLES, false),
+    cycleTickSecret: env.CYCLE_TICK_SECRET || '',
     enableDrafts: bool(env.ENABLE_DRAFTS, false),
     userTimezone: env.USER_TIMEZONE || 'UTC',
     enableCalendar: bool(env.ENABLE_CALENDAR, false),
