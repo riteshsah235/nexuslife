@@ -22,10 +22,9 @@ a vetted format. The sha256 sidecar is only a convenience check; integrity rests
 
 - Integrity is bound to the passphrase: anyone who holds it can forge a valid archive. Keep it with the owner only.
 - Replacement or rollback to an older valid backup is not detected. Keep a dated log of backups elsewhere.
-- Use a pg_dump whose major version is at least the server's. The drill used 16; confirm Neon's version first.
+- Use a pg_dump whose major version is at least the server's. Neon runs PostgreSQL 18.7, so the real backup used pg_dump 18.7.
 - Dumps include app-level ciphertext. Restoring them also needs the app's own key, escrowed separately.
-- Not run against the production Neon database. Not production-ready until a role, a destination and a
-  passphrase exist and a restore drill into a Neon branch has passed.
+- The real backup was taken with a SELECT-only Neon role. Restore was proven only into a scratch local database, never into Neon, Render or Firebase.
 - Neon Free keeps only 6 hours of instant restore history and 1 GB per project
   (neon.com/docs/introduction/plans), so it does not replace an off-host backup.
 
@@ -35,3 +34,28 @@ a vetted format. The sha256 sidecar is only a convenience check; integrity rests
 2. Encrypted dumps stored outside Render, Neon and git (owner-controlled storage).
 3. A passphrase chosen by the owner. Saved vault secrets cannot be read back, so the owner must keep their own copy.
 4. A restore drill into a free Neon branch before any encryption migration.
+
+## Real backup and scratch restore, 24 November 2026
+
+What exists: an encrypted dump of the production database (242 documents), the encrypted Render settings (19
+variables, including the app key), the encrypted Firebase password-hash settings and the encrypted Firebase user
+export (1 account). All are in an owner-controlled private Drive folder, with checksums.
+
+What was proven, on a local scratch copy with no internet access:
+
+- `pg_restore` of the dump into PostgreSQL 18.7 exited 0. 242 rows, the sequence at 345, 3 indexes, no null ids.
+- The saved app key unwrapped all 3 users' data keys and decrypted the stored Gmail connection tokens. A wrong key
+  failed for all 3 (`scripts/recoveryCheck.mjs`, tested in `test/recoveryCheck.test.js`).
+- The exported Firebase user id and email match a restored application user record.
+- The application started against the restored database over a TLS connection with full certificate checks.
+
+What was not proven:
+
+- That the exported Firebase password hash would let the user sign in again after an import. The Firebase Auth
+  emulator does not do real hashing and cannot use production hash settings
+  (github.com/firebase/firebase-tools/issues/3750). A real import needs the live project, and an offline check needs
+  the account password. The owner declined the offline check. Neither is planned.
+- A Render redeploy from the saved settings, and a restore into Neon.
+- The live login path, because the scratch run had Firebase and Google switched off.
+
+Keep your own copy of the backup passphrase. The restore needs it, and nobody can read it back from storage.
