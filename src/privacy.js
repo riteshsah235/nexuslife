@@ -7,6 +7,7 @@ export async function exportWorkspace({ store, userId, box }) {
   const data = {};
   for (const name of EXPORT_COLLECTIONS) {
     data[name] = await store.findBy(name, { userId });
+    if(name==='notifications')data[name]=data[name].map(({encPayload,...r})=>{let payload=null;try{payload=JSON.parse(box.decrypt(dek,encPayload));}catch{}return{...r,payload};});
     if(name==='semanticIndexes')data[name]=data[name].map(({encIndex,...r})=>({...r,index:JSON.parse(box.decrypt(dek,encIndex))}));
     if(name==='ledgerSnapshots')data[name]=data[name].map(({encSnapshot,...r})=>({...r,snapshot:JSON.parse(box.decrypt(dek,encSnapshot))}));
     if(name==='contextRecords')data[name]=data[name].map(({encRecord,...r})=>({...r,record:JSON.parse(box.decrypt(dek,encRecord))}));

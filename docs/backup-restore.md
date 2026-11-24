@@ -73,3 +73,13 @@ Not proven: a live migration on Neon, production key custody, or the time it tak
 ## Scheduled summaries
 
 `src/cycles.js` runs a morning and an evening summary once per local day per owner, with a 12 hour catch-up, 3 attempts and a 10 minute retry delay. It is off unless `ENABLE_CYCLES=true`, each owner also has to switch it on, and only in-app delivery exists. A tick endpoint (`POST /api/internal/cycles/tick`, bearer `CYCLE_TICK_SECRET` of 32+ characters) is for a future outside timer; without both it returns 404. Visiting `/api/notifications` also runs what is due for that owner. No email, push or timer is configured. Activation needs a timer choice and the two settings.
+
+## What is and is not encrypted at rest (read before any migration decision)
+
+Live today, as of d5efbe0:
+- Encrypted per owner (workspace key, AES-GCM, in the app): Gmail connection tokens, saved memories, calendar busy windows, attachment reviews, context records, ledger snapshots, semantic indexes, and the new scheduled-summary notifications.
+- Plaintext in the database today, and covered by the migration code that was rehearsed on a scratch copy: events (synced mail, including subject, sender and body text), runs, approvals (the draft cards), actions, and the audit log (the audit log uses a separate retained key).
+- Plaintext and covered by neither: account email and name, task states (task ID and done or dismissed mark only, no titles), pack settings, scheduled-summary settings and run records (times and statuses only), jobs, delegation levels, processing settings, budgets, network metrics, passkey public records, sessions and OAuth state. Some of these hold metadata the owner would consider private. A decision on whether to extend coverage to them is open.
+- The database host's own disk encryption is not something this app controls or verifies.
+
+Scheduled summaries: when `ENABLE_CYCLES` is off (the live setting now) none are prepared and the settings card says so. When it is on, a summary is prepared only for an owner who has switched it on, and only when that owner opens the app (or an outside timer calls the tick endpoint, which is not set up).
