@@ -65,6 +65,11 @@ const DEMO_USER = 'demo-user';
 
 // ---------- helpers ----------
 
+// Only sent when the app's public address is https, so local http runs are unaffected.
+export function hstsHeader(baseUrl) {
+  return /^https:\/\//i.test(String(baseUrl || '')) ? { 'strict-transport-security': 'max-age=31536000' } : {};
+}
+
 function json(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
@@ -73,7 +78,8 @@ function json(res, status, data) {
     'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
-    'permissions-policy': 'camera=(), microphone=(), geolocation=()'
+    'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+    ...hstsHeader(config.baseUrl)
   });
   res.end(body);
 }
@@ -1046,16 +1052,18 @@ function serveStatic(req, res, pathname) {
   file = path.normalize(file);
   const full = path.join(PUBLIC_DIR, file);
   if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
-    res.writeHead(404, { 'content-type': 'text/plain' });
-    return res.end('not found');
+    res.writeHead(404, { 'content-type': 'text/plain', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store', ...hstsHeader(config.baseUrl) });
+    return res.end(req.method === 'HEAD' ? undefined : 'not found');
   }
   res.writeHead(200, {
     'content-type': MIME[path.extname(full)] || 'application/octet-stream',
     'cache-control': 'no-cache',
     'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://identitytoolkit.googleapis.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
-    'x-frame-options': 'DENY', 'permissions-policy': 'camera=(), microphone=(), geolocation=()'
+    'x-frame-options': 'DENY', 'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+    ...hstsHeader(config.baseUrl)
   });
+  if (req.method === 'HEAD') return res.end();
   fs.createReadStream(full).pipe(res);
 }
 
@@ -1093,7 +1101,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
   }
-  if (req.method === 'GET') return serveStatic(req, res, pathname);
+  if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, pathname);
   json(res, 404, { error: 'not found' });
 });
 
