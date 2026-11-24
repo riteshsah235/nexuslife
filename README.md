@@ -256,7 +256,7 @@ This is **not** a claim of unlimited users, tested high concurrency, production 
 - Restricted-scope verification: https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification
 - Render free-instance limitations: https://render.com/docs/free
 
-Copyright 2026 Ritesh. All rights reserved.
+@2026 NexusLife, All Right Reserved
 
 ### Verified email/password login
 
