@@ -83,3 +83,5 @@ Live today, as of d5efbe0:
 - The database host's own disk encryption is not something this app controls or verifies.
 
 Scheduled summaries: when `ENABLE_CYCLES` is off (the live setting now) none are prepared and the settings card says so. When it is on, a summary is prepared only for an owner who has switched it on, and only when that owner opens the app (or an outside timer calls the tick endpoint, which is not set up).
+
+Scheduled-summary claims were also tested against real PostgreSQL 18 (scratch, TLS, no network) with 12 concurrent calls over the 5-connection pool, three runs: always exactly one run record and one notification per owner and day (`test/cyclesPostgres.test.js`, skipped unless `CYCLES_PG_URL` is set, so it is one skipped test in the normal suite).

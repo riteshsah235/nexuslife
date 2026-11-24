@@ -321,12 +321,12 @@ async function loadCycles() {
     ].filter(Boolean) : ['This summary could not be decrypted.'];
     return `<div class="card"><h4>${n.cycle === 'morning' ? 'Morning brief' : 'Evening review'} <span class="meta">${esc(fmtTime(n.createdAt))}</span> ${n.read ? '' : '<span class="flag ok">new</span>'}</h4>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}${n.read ? '' : `<button class="btn" data-read="${esc(n.id)}">Mark read</button>`}</div>`;
   }).join('');
-  box.innerHTML = `<h3>Scheduled summaries</h3>` + (meta.available
+  box.innerHTML = `<div class="card"><h3>Scheduled summaries</h3>` + (meta.available
     ? `<p class="hint">In-app only. Nothing is emailed or pushed. A summary is prepared the next time you open the app after its time, and a missed one is still made for up to 12 hours.</p>
-       <label class="row"><input type="checkbox" id="cyc-enabled" ${st.enabled ? 'checked' : ''}> Prepare morning and evening summaries</label>
-       <label>Morning <input type="time" id="cyc-morning" value="${esc(st.morning)}"></label> <label>Evening <input type="time" id="cyc-evening" value="${esc(st.evening)}"></label>
-       <button class="btn" id="cyc-save">Save</button>${items || '<p class="hint">No summaries yet.</p>'}`
-    : '<p class="hint">Not switched on for this deployment, so no summaries are prepared. The brief above is still made when you open this page.</p>');
+       <label class="row"><input type="checkbox" id="cyc-enabled" ${st.enabled ? 'checked' : ''}> <strong>Prepare morning and evening summaries</strong></label>
+       <div class="cyc-times"><label>Morning<input type="time" id="cyc-morning" value="${esc(st.morning)}"></label><label>Evening<input type="time" id="cyc-evening" value="${esc(st.evening)}"></label></div>
+       <button class="btn" id="cyc-save">Save</button></div>${items || '<div class="card"><p class="hint">No summaries yet.</p></div>'}`
+    : '<p class="hint">Not switched on for this deployment, so no summaries are prepared. The brief above is still made when you open this page.</p></div>');
   $('#cyc-save')?.addEventListener('click', async () => {
     try {
       await api('/api/cycles/settings', { method: 'PUT', body: JSON.stringify({ enabled: $('#cyc-enabled').checked, morning: $('#cyc-morning').value, evening: $('#cyc-evening').value, tzOffsetMin: -new Date().getTimezoneOffset() }) });
