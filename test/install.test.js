@@ -6,5 +6,5 @@ test('install manifest stays same origin with bounded icon sizes',()=>{
 });
 test('service worker does not cache or intercept private requests',()=>{
  const s=fs.readFileSync(new URL('sw.js',root),'utf8');assert.ok(!s.includes('caches.'));assert.ok(!/addEventListener\(['"]fetch/.test(s));assert.ok(!s.includes('push'));
- const html=fs.readFileSync(new URL('index.html',root),'utf8');assert.ok(html.includes('manifest.webmanifest'));assert.ok(html.includes('network-note'));assert.ok(html.includes('install-app'));
+ const html=fs.readFileSync(new URL('workspace.html',root),'utf8');assert.ok(html.includes('manifest.webmanifest'));assert.ok(html.includes('network-note'));assert.ok(html.includes('install-app'));
 });

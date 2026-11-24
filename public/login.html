@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ffffff">
+<title>Log in | NexusLife</title><meta name="description" content="Log in or create your NexusLife account.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23171717'/%3E%3Cpath d='M10 22V10l12 12V10' stroke='%237cff81' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<script src="/theme.js"></script>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><script src="/install.js" defer></script>
+<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="site"><a class="brand" href="/" aria-label="NexusLife home"><span class="logo" aria-hidden="true">✳</span><span>NexusLife<span class="brand-period">.</span></span></a>
+<nav class="site-nav" id="site-nav" aria-label="Main"><a class="nav-link" href="/">Home</a><a class="nav-link" href="/#how">How it works</a><a class="nav-link" href="/#faq">FAQ</a><a class="nav-link" href="/about">About</a><a class="nav-link" href="/workspace">Workspace</a></nav>
+<div class="site-actions"><a class="btn" href="/login">Log in</a><a class="btn solid" href="/signup">Create account</a><button class="menu-toggle" id="menu-toggle" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">☰</button></div></div></header>
+<main id="main" class="auth-wrap">
+<aside class="auth-side"><p class="eyebrow">YOUR PRIVATE WORKSPACE</p><h1>Welcome to<br>NexusLife.</h1><p class="lede">Log in to review your cards, tasks and brief. New here? Create an account in a minute.</p>
+<ul class="checks"><li>Signing up creates an account only. It does not grant Gmail access.</li><li>Gmail is optional, read-only and connected later.</li><li>NexusLife does not send email.</li></ul></aside>
+<div class="auth-main"><div class="auth-box"><h2 id="auth-title">Log in</h2><p class="hint" id="auth-sub">Welcome back.</p>
+<div class="seg" role="tablist"><button role="tab" id="tab-login" aria-selected="true" data-mode="login">Log in</button><button role="tab" id="tab-signup" aria-selected="false" data-mode="signup">Create account</button></div>
+<div id="auth-unavailable" class="notice" hidden>Sign-in is not available right now.</div>
+<div id="google-box" hidden><a class="btn" id="google-link" href="/api/auth/google/start">Continue with Google</a><p class="hint">Google sign-in is in private testing.</p></div>
+<div id="email-box" hidden><div class="divider" id="or-divider">or use your email</div>
+<form id="email-auth-form" novalidate><div class="field"><label for="auth-email">Email address</label><input id="auth-email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></div>
+<div class="field"><label for="auth-password">Password</label><input id="auth-password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="At least 12 characters"><span class="help" id="pw-help" hidden>12+ characters with upper and lower case letters and a number.</span></div>
+<button class="btn solid" type="submit" id="auth-submit">Log in</button>
+<div><button class="link-btn" type="button" id="email-reset">Forgot password?</button><button class="link-btn" type="button" id="email-resend">Resend verification</button></div>
+<p id="email-auth-message" class="msg" role="status" aria-live="polite"></p></form></div>
+<div class="divider" id="pk-divider">or</div><button class="btn" id="passkey-btn" type="button">Sign in with a passkey</button>
+<div class="notice">Verify your address before your first sign-in. Passwords go directly to Firebase, never to NexusLife. Email sessions last one hour. Creating an account does not connect Gmail.</div>
+</div></div></main>
+<footer class="site-footer"><div class="site foot-base" style="border:0;margin:0;padding:0"><span>@2026 NexusLife, All Right Reserved</span><span><a href="/about">About</a> · <a href="/">Home</a></span></div></footer>
+<script src="/vendor/webauthn.js"></script><script src="/auth.js"></script></body></html>

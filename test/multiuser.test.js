@@ -65,7 +65,7 @@ test('cross-origin mutations are denied', async () => {
 });
 test('Google callback errors return a safe retry route, never internal exception text', async () => {
   const r = await request('/api/auth/google/callback?code=bad&state=unknown');
-  assert.equal(r.status,302); assert.equal(r.headers.get('location'),'/?auth_error=expired');
+  assert.equal(r.status,302); assert.equal(r.headers.get('location'),'/login?auth_error=expired');
 });
 test('disconnect affects only the caller and preserves other pending OAuth states', async () => {
   // No connection fixture: this test makes no provider calls.
@@ -111,29 +111,29 @@ test('identity-only login creates verified private account without Gmail or refr
   const flow=await authFixture({});
   assert.deepEqual(flow.location.searchParams.get('scope').split(' '),['openid','email','profile']);
   assert.equal(flow.location.searchParams.get('access_type'),'online');
-  assert.equal(flow.callback.headers.get('location'),'/?auth=signed_in');
+  assert.equal(flow.callback.headers.get('location'),'/workspace?auth=signed_in');
   const user=await store.get('users','user-new-alice'); assert.equal(user.emailVerified,true);
   assert.equal((await store.findBy('connections',{userId:user.id})).length,0);
   const sessionCookie=flow.callback.headers.get('set-cookie').split(';')[0];
   const status=await (await nativeFetch(base+'/api/status',{headers:{cookie:sessionCookie}})).json();
   assert.equal(status.user.email,'new-alice@example.invalid'); assert.equal(status.signedIn,true); assert.equal(status.connection,null);
   const replay=await nativeFetch(base+'/api/auth/google/callback?code=synthetic&state='+flow.saved.id,{redirect:'manual',headers:{cookie:flow.start.headers.get('set-cookie').split(';')[0]}});
-  assert.equal(replay.headers.get('location'),'/?auth_error=expired');
+  assert.equal(replay.headers.get('location'),'/login?auth_error=expired');
 });
 test('two signed Google identities receive separate workspaces',async()=>{
   const b=await authFixture({subject:'new-bob',email:'new-bob@example.invalid'});
-  assert.equal(b.callback.headers.get('location'),'/?auth=signed_in');
+  assert.equal(b.callback.headers.get('location'),'/workspace?auth=signed_in');
   const cookie=b.callback.headers.get('set-cookie').split(';')[0];
   const data=await (await nativeFetch(base+'/api/events',{headers:{cookie}})).json(); assert.deepEqual(data.events,[]);
   assert.notDeepEqual((await store.get('users','user-new-alice')).wrappedDek,(await store.get('users','user-new-bob')).wrappedDek);
 });
 test('identity-only re-login cannot replace a working Gmail token',async()=>{
   await store.insert('connections',{id:'existing-grant',userId:'user-new-alice',provider:'google',status:'active',encRefreshToken:'fixture-unchanged'});
-  assert.equal((await authFixture({})).callback.headers.get('location'),'/?auth=signed_in');
+  assert.equal((await authFixture({})).callback.headers.get('location'),'/workspace?auth=signed_in');
   assert.equal((await store.get('connections','existing-grant')).encRefreshToken,'fixture-unchanged');
 });
 test('forged nonce cannot create a signed-in session',async()=>{
-  const flow=await authFixture({subject:'forged',wrongNonce:true}); assert.equal(flow.callback.headers.get('location'),'/?auth_error=failed');
+  const flow=await authFixture({subject:'forged',wrongNonce:true}); assert.equal(flow.callback.headers.get('location'),'/login?auth_error=failed');
   assert.equal(flow.callback.headers.get('set-cookie'),null); assert.equal(await store.get('users','user-forged'),null);
 });
 test('connecting Gmail requires an authenticated session',async()=>{
@@ -166,7 +166,7 @@ test('Gmail consent is optional, scoped and bound to the initiating session',asy
   assert.equal(saved.userId,'user-google-bob');assert.equal(saved.purpose,'connect');
   const binding=start.headers.get('set-cookie').split(';')[0];
   const callback=await nativeFetch(base+'/api/auth/google/callback?code=not-used&state='+saved.id,{redirect:'manual',headers:{cookie:binding+'; '+cookies.alice}});
-  assert.equal(callback.headers.get('location'),'/?auth_error=session_changed');
+  assert.equal(callback.headers.get('location'),'/workspace?auth_error=session_changed');
 });
 test('email login is disabled unless both provider config and switch are present', async()=> {
   config.emailAuthEnabled = false;

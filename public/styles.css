@@ -24,3 +24,9 @@
 
 .checks-disclosure.review-needed summary,.dark .checks-disclosure.review-needed summary{color:var(--warn)}
 .dark .checks-disclosure.review-needed summary{color:#ebc986}
+
+/* workspace header links */
+.site-nav-inline{display:flex;gap:4px;margin-left:auto;margin-right:12px}
+.site-nav-inline a{padding:10px 12px;border-radius:999px;color:var(--muted);text-decoration:none;font-size:14px;min-height:44px;display:inline-flex;align-items:center}
+.site-nav-inline a:hover,.site-nav-inline a[aria-current=page]{color:var(--ink);background:var(--surface)}
+@media(max-width:760px){.site-nav-inline{order:3;width:100%;margin:0;overflow-x:auto}}

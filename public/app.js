@@ -572,7 +572,8 @@ document.querySelectorAll('[data-open-settings]').forEach(b => b.addEventListene
   const errors = { expired: 'Sign-in expired. Please start again.', cancelled: 'Google sign-in was cancelled. No new access was granted.', session_changed: 'Your session changed. Start Gmail connection again.', account_mismatch: 'Use the same account you signed in with.', gmail_testing_only: 'Gmail connection is limited to the private trial account.', gmail_scope_missing: 'Gmail read-only permission was not granted.', refresh_missing: 'Google did not provide offline access. The existing connection has not been removed.', failed: 'Sign-in could not finish. Please try again.' };
   if (params.has('auth_error')) toast(errors[params.get('auth_error')] || errors.failed);
   else if (params.has('auth')) toast(params.get('auth') === 'gmail_connected' ? 'Gmail connected. Sending stays disabled.' : 'Signed in to your private workspace.');
-  if (params.has('auth') || params.has('auth_error')) history.replaceState({}, '', '/');
+  if (params.has('auth') || params.has('auth_error')) history.replaceState({}, '', '/workspace');
+  if (state.status.mode === 'live' && !state.status.signedIn) { location.replace('/login' + location.search); return; }
   if (state.status.signedIn) await loadApprovals();
   else if (state.status.mode === 'demo') {
     try { await api('/api/demo/start', { method: 'POST', body: '{}' }); await loadStatus(); await loadApprovals(); }

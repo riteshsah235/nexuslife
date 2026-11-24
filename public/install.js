@@ -2,8 +2,8 @@
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(()=>{});
 let installPrompt;
 const setup=()=>{
- const button=document.getElementById('install-app');const note=document.getElementById('install-note');
- const online=()=>{document.getElementById('network-note').hidden=navigator.onLine;};
+ const button=document.getElementById('install-app');const note=document.getElementById('install-note');if(!button||!note)return;
+ const online=()=>{const n=document.getElementById('network-note');if(n)n.hidden=navigator.onLine;};
  online();window.addEventListener('online',online);window.addEventListener('offline',online);
  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;button.hidden=false;});
  button.addEventListener('click',async()=>{if(!installPrompt)return;await installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;button.hidden=true;});

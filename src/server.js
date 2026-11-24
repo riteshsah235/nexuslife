@@ -278,7 +278,7 @@ route('GET', '/api/status', async (req, res) => {
 });
 
 function authRedirect(res, result) {
-  res.writeHead(302, { location: '/?' + new URLSearchParams(result).toString() });
+  res.writeHead(302, { location: (result.auth_error && !['session_changed','gmail_scope_missing','refresh_missing','fresh_verification_required'].includes(result.auth_error) ? '/login?' : '/workspace?') + new URLSearchParams(result).toString() });
   res.end();
 }
 
@@ -1041,7 +1041,8 @@ route('POST', '/api/logout', async (req, res) => {
 // ---------- static + boot ----------
 
 function serveStatic(req, res, pathname) {
-  let file = pathname === '/' ? 'index.html' : pathname.slice(1);
+  const PAGES = { '/': 'index.html', '/workspace': 'workspace.html', '/login': 'login.html', '/signup': 'login.html', '/about': 'about.html' };
+  let file = PAGES[pathname] || pathname.slice(1);
   file = path.normalize(file);
   const full = path.join(PUBLIC_DIR, file);
   if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
