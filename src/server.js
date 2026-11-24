@@ -1,4 +1,3 @@
-import{hostedV3Diagnostic}from'./hostedV3Diagnostic.js';
 // NexusLife private MVP server (Node >= 22). PostgreSQL uses the pg driver.
 
 import http from 'node:http';
@@ -245,14 +244,6 @@ function route(method, pattern, handler) {
 }
 
 route('GET', '/health', (req, res) => json(res, 200, { ok: true, mode: config.mode(), revision: config.revision }));
-
-let diagnosticV3Active=false;
-route('POST','/api/diagnostics/fixed-v3-20261124',async(req,res)=>{
- const session=await requireSession(req,res);if(!session)return;
- const user=await store.get('users',session.userId);if(!user||user.email?.toLowerCase()!==config.allowedGoogleEmail)return json(res,403,{error:'Not available'});
- if(diagnosticV3Active)return json(res,409,{error:'Diagnostic active'});diagnosticV3Active=true;
- try{json(res,200,await hostedV3Diagnostic(store));}finally{diagnosticV3Active=false;}
-});
 
 route('GET', '/api/status', async (req, res) => {
   const userId = await currentUser(req);

@@ -132,3 +132,15 @@ security review. Real owners stayed on v1 with parallelflagfalse throughout.
 Recommendation: retain default-off until a reviewed activation plan includes a
 new genuine-event observation and compatible pause fallback. No user approval
 of a technical flag is implied or needed by this recommendation itself.
+
+## Hosted isolated acceptance of the fixed v3 diagnostic, 24 November 2026
+
+Revision 6ae80a0 ran the temporary authenticated fixed-fixture diagnostic against
+hosted PostgreSQL through its page: phase 1 persisted a partial v3 run (extract
+completed, paused attempts unchanged), phase 2 resumed the same stored run through
+a rebuilt dispatcher (seven completed nodes, one review card, zero actions, seven
+valid synthetic audit rows, reply path omitted the calendar), phase 3 cleaned the
+fixed namespace (remaining 0, one content-free receipt kept). No provider adapters,
+mail or calendar. Not a real process restart. The route, page, module and test
+were removed in the next commit. Real owners stayed on v1; v3 and the reply judge
+remain off, and activation is a separate reviewed step.
