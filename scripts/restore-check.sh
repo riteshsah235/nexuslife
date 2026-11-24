@@ -5,6 +5,6 @@ set -eu
 : "${BACKUP_FILE:?}" "${PASS_FILE:?}"; umask 077
 ( cd "$(dirname "$BACKUP_FILE")" && sha256sum -c "$(basename "$BACKUP_FILE").sha256" )
 TMP=$(mktemp); trap 'rm -f "$TMP"' EXIT
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass file:"$PASS_FILE" -in "$BACKUP_FILE" -out "$TMP"
+rm -f "$TMP"; gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$PASS_FILE" --decrypt -o "$TMP" "$BACKUP_FILE" || { rm -f "$TMP"; echo "decryption or integrity check failed, nothing restored" >&2; exit 1; }
 pg_restore --list "$TMP" | grep -q 'TABLE DATA.*documents' && echo "archive readable, documents table present"
 if [ -n "${TARGET_URL_FILE:-}" ]; then pg_restore --no-owner --clean --if-exists -d "$(cat "$TARGET_URL_FILE")" "$TMP"; echo restored to scratch target; fi
