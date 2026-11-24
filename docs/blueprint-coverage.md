@@ -156,12 +156,11 @@ These are remaining original outcomes, not permission blockers:
 
 ## Current publication boundary, 24 November 2026
 
-Live revision e6a34c7 includes v3 code with activation off. Local descendants
-53e8c78 (temporary hosted acceptance), b289f18 (noon queue grouping), 2d35d51
-(advisory judge), a78a151 (callback capabilities) and the secret hygiene tranche
-are not published. A tested local feature is not a live feature. Scoped GitHub
-publication access is currently blocked; do not activate v3 or repeat the
-exhausted token UI without a new signal.
+Live revision d522862 is published from main and includes the earlier staged work,
+the backup drill scripts and the multi-page site. v3 code remains off and the
+temporary hosted diagnostic was removed. Repository publication uses a short-expiry,
+repository-only token that is deleted after each push. A tested local feature is not
+a live feature; do not activate v3 without a separate reviewed decision.
 
 ## Completion boundary
 

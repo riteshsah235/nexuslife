@@ -2,15 +2,16 @@
 
 This is an engineering handoff, not final completion. Original blueprint remains
 the scope, subject to the user's unchanged gates. Current published revision is
-e6a34c7, at the same private URL. Local changes after it have not reached GitHub
-or the app. Test fixtures and local implementation do not establish live outcomes.
+d522862 (public home, login/signup, about and workspace pages), at the same private
+URL; earlier staged work, the backup drill scripts and the footer wording are
+published in the same history. Test fixtures and local implementation do not establish live outcomes.
 
 ## Publication and staged acceptance
 
 | Original outcome | Grounded present state | Smallest meaningful continuation |
 | --- | --- | --- |
-| GitHub plus same-URL delivery | Live e6a34c7, later tested commits local only; bounded repository-token form failed; native integration has no file/ref writes | Restore repository-only git-write access through a verified secure route, publish compatible code, validate live revision/data/flags |
-| Durable adaptive planning | v1 live; finite v3 DAG code published but off; old histories pinned | Publish fixed isolated diagnostic, run hosted synthetic partial/resume/pause/cleanup and remove it; activation is a separate reviewed step, never replay real stored mail |
+| GitHub plus same-URL delivery | Done for current code: repo-scoped short-expiry token route worked, pushed and deployed d522862, live data and flags checked. Token copies deleted after each push | Repeat the same route for later changes; the token expires about a day after creation |
+| Durable adaptive planning | v1 live; finite v3 DAG code published but off; old histories pinned | Hosted synthetic diagnostic ran on 24 Nov and was removed; v3 remains off; activation is a separate reviewed step, never replay real stored mail |
 | Low-priority batching | Local default-off per-owner noon grouping,482+ suite coverage at subsequent stages | Publish Settings/queue code and validate default-off owner controls; no periodic guarantee while free host sleeps, no cloud-call batching claim |
 | Deterministic plus semantic reply verification | Deterministic facts and pattern hints live; local category judge off | Publication, existing provider/consent scope review, bounded hosted synthetic test, explicit deployment decision. Do not send appended private Calendar or new raw PDF/context content |
 | Memory semantic retrieval | Existing related-word lookup/cache live; actual MiniLM encrypted vector index and runtime stage local, unconnected | Capacity/security/license acceptance then source loader/HTTP/UI integration and hosted synthetic test. No new provider required for the tested local path, but free-host capacity unresolved |
@@ -64,3 +65,11 @@ repository/permissions before push, then revoke/delete it and confirm cleanup.
 No request has been minted or sent. If that picker fails too, no working scoped
 route is established; do not broaden to all repositories or a classic token.
 Source: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+
+## Real-auth coverage after the redesign (24 Nov)
+
+Verified on the live site: fresh email login on a clean browser profile reaches
+/workspace; signed-in visit to /login redirects to /workspace; signed-out
+/workspace redirects to /login. Not yet verified: new-account creation (sends a
+verification email, needs an owner-chosen address), password reset, Google
+sign-in from the new page, passkey sign-in from the new page.
