@@ -20,6 +20,12 @@ export class DiagnosticStore{
  async remove(n,f){const ids=new Set((await this.find(n,f)).map(d=>d.id));return this.raw.remove(this.name(n),d=>ids.has(d.id)&&d.diagnostic===PREFIX&&d.userId===OWNER);}
 }
 export async function hostedV3Diagnostic(raw){
+ // Serialize the fixed namespace across server instances and roll back an
+ // unexpected phase failure. Controlled workflow interruption is stored data,
+ // not a thrown phase error, so its durable partial checkpoint still commits.
+ return raw.mutate(tx=>runHostedV3Diagnostic(tx));
+}
+async function runHostedV3Diagnostic(raw){
  const store=new DiagnosticStore(raw);const prior=await store.get('meta','fixed');
  if(prior?.phase==='cleaned')return{synthetic:true,phase:'cleaned',remaining:0,receiptRetained:true};
  if(prior?.phase==='complete'){
