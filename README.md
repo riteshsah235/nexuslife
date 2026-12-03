@@ -10,7 +10,7 @@ See [original blueprint coverage](docs/blueprint-coverage.md) for implemented, s
 unbuilt and externally gated outcomes. This release does not complete the whole blueprint.
 
 ## What works now
-
+ 
 - Google identity sign-in using a signed, verified identity token, PKCE, browser-bound state and nonce checks. Account login requests name and verified email only.
 - A separate private workspace for each Google subject, server-side sessions, sign-out and a separate per-user encryption key. A typed email address alone is never accepted as proof of ownership.
 - Optional Gmail connection, separate from login. The current hosted Gmail connection remains limited to the approved private trial account.
