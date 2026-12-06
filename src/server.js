@@ -23,6 +23,7 @@ import * as oauth from './google/oauth.js';
 import * as gmail from './google/gmail.js';
 import * as calendar from './google/calendar.js';
 import { authenticateFirebase } from './firebaseAuth.js';
+import { clientAddress, logError, BodyTooLarge } from './ops.js';
 
 import{traceService,workflowServiceStatus}from'./networkTrace.js';
 import {createInferenceMeter,tokenAllowanceStatus,workflowInferenceStatus,quotaAlerts} from './inferenceMeter.js';
@@ -88,8 +89,9 @@ function json(res, status, data) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let data = '';
-    req.on('data', (c) => {data += c;if (data.length > 1e6) req.destroy();});
-    req.on('end', () => {try {resolve(data ? JSON.parse(data) : {});} catch (e) {reject(e);}});
+    let tooLarge = false;
+    req.on('data', (c) => {if (tooLarge) return;data += c;if (data.length > 1e6) {tooLarge = true;data = '';reject(new BodyTooLarge());}});
+    req.on('end', () => {if (tooLarge) return;try {resolve(data ? JSON.parse(data) : {});} catch (e) {reject(e);}});
     req.on('error', reject);
   });
 }
@@ -247,7 +249,7 @@ const routes = [];
 function route(method, pattern, handler) {
   const keys = [];
   const rx = new RegExp('^' + pattern.replace(/:[^/]+/g, (m) => {keys.push(m.slice(1));return '([^/]+)';}) + '$');
-  routes.push({ method, rx, keys, handler });
+  routes.push({ method, rx, keys, handler, path: String(pattern) });
 }
 
 route('GET', '/health', (req, res) => json(res, 200, { ok: true, mode: config.mode(), revision: config.revision }));
@@ -552,7 +554,8 @@ route('POST', '/api/approvals/:id/approve', async (req, res) => {
     json(res, 200, { ok: true, approval: updated });
   } catch (err) {
     if(err instanceof MaintenanceFenced)throw err;
-    json(res, 500, { error: String(err.message || err) });
+    logError('approval.approve', err);
+    json(res, 500, { error: 'The approval could not be completed. Please try again.' });
   }
 });
 
@@ -1123,7 +1126,7 @@ const requestBuckets = new Map();
 function limited(req, category, maximum, windowMs = 60000) {
   const cookie = readCookie(req, 'nl_session');
   const [id, sig] = cookie.split('.');
-  const identity = id && sig && safeEqual(hmacSign(config.sessionSecret, id), sig) ? id : req.socket.remoteAddress;
+  const identity = id && sig && safeEqual(hmacSign(config.sessionSecret, id), sig) ? id : clientAddress(req, config);
   const key = category + ':' + identity;
   const now = Date.now();
   let bucket = requestBuckets.get(key);
@@ -1149,6 +1152,8 @@ const server = http.createServer(async (req, res) => {
         return await maintenanceRuntime.run(()=>r.handler(req, res, req.params, url));
       } catch (err) {
         if(err instanceof MaintenanceFenced){res.setHeader('retry-after','60');return json(res,503,{error:'Workspace maintenance in progress. Please try again shortly.'});}
+        if(err instanceof BodyTooLarge||err?.status===413)return json(res,413,{error:'Request is too large.'});
+        logError(`${req.method} ${r.path||pathname}`, err);
         return json(res, 500, { error: 'The request could not be completed. Please try again.' });
       }
     }
@@ -1168,14 +1173,18 @@ const startupRecovery=createStartupRecovery(maintenanceRuntime.run,async()=>{
   }
 });
 
+// Listen first so the health check and the wake-up page answer quickly on a
+// cold start. Queue ticks still wait for recovery (processing beforeTick).
 async function boot() {
-  await startupRecovery.ensure();
-  processing.start();
+  process.on('unhandledRejection', (err) => logError('process.unhandledRejection', err));
+  process.on('uncaughtException', (err) => { logError('process.uncaughtException', err); process.exit(1); });
   server.requestTimeout = 30000;
   server.headersTimeout = 15000;
-  server.listen(config.port, () => {
-    console.log(`[nexuslife] ${config.mode()} mode on http://localhost:${config.port}`);
-  });
+  await new Promise((resolve) => server.listen(config.port, resolve));
+  console.log(`[nexuslife] ${config.mode()} mode on http://localhost:${config.port}`);
+  try { await startupRecovery.ensure(); }
+  catch (err) { logError('startup.recovery', err); }
+  processing.start();
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
