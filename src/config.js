@@ -22,6 +22,8 @@ export function loadConfig(env = process.env) {
     masterKey: env.MASTER_KEY || '',
     dataDir: env.DATA_DIR || new URL('../data', import.meta.url).pathname,
     nodeEnv: env.NODE_ENV || 'development',
+    // Behind Render's proxy in production; TRUST_PROXY=false turns it off.
+    trustProxy: env.TRUST_PROXY ? env.TRUST_PROXY === 'true' : env.NODE_ENV === 'production',
 
     allowedGoogleEmail: (env.ALLOWED_GOOGLE_EMAIL || '').toLowerCase(),
     databaseUrl: env.DATABASE_URL || '',
