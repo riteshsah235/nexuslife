@@ -30,7 +30,8 @@ early-career people who miss deadlines buried in email.
    green action buttons. Must not look generic or "AI-generated". Footer text stays
    exactly `@2026 NexusLife, All Right Reserved`.
 6. **Test before pushing.** `npm test` must pass. Show the owner a preview before large
-   UI changes. Small, clear commits; open a PR for risky changes.
+   UI changes. Push small, clear commits straight to `main`. The owner asked for no
+   extra branches or pull requests (6 Dec 2026). Render deploys `main` to the live link.
 7. **Ask the owner only for decisions or access.** Keep the README professional and
    keep the production link in it.
 
@@ -48,7 +49,7 @@ npm run security:scan  # heuristic secret scan of tracked files (not history)
 npm audit --omit=dev
 ```
 
-Baseline on 6 Dec 2026: 517 tests, 516 pass, 1 skipped, 0 fail.
+Baseline on 6 Dec 2026: 527 tests, 526 pass, 1 skipped, 0 fail.
 
 ## Architecture
 
