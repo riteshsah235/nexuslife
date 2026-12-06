@@ -18,6 +18,8 @@ import { verifyDraft } from './verify.js';
 import { decide } from './policy.js';
 import { detectConflicts, findFreeSlots, mergeBusy } from './chronos.js';
 
+const SCHEDULING_WORDS = /\b(?:meet(?:ing)?|call|slot|available|availability|schedul\w*|viva|interview|appointment|works? for you|free at|catch up|sync)\b/i;
+
 export async function getBusyRanges(services, event) {
   if (services.getBusy) return services.getBusy(event);
   return [];
@@ -70,7 +72,9 @@ export async function runEvent({ store, audit, config, services, event, jobConte
     const windowEnd = new Date(now.getTime() + 7 * 86400000);
     const busy = calendarAvailable ? mergeBusy(await getBusyRanges(services, event)) : [];
     const conflicts = detectConflicts(extraction.proposedTimes, busy);
-    const wantsSchedule = extraction.requestedAction === 'schedule' || extraction.proposedTimes.length > 0;
+    // A time in a bill or newsletter ("renews on Sat 12 Dec 09:00") is not a
+    // meeting request, so proposed times only count with scheduling words.
+    const wantsSchedule = extraction.requestedAction === 'schedule' || (extraction.proposedTimes.length > 0 && SCHEDULING_WORDS.test(`${event.subject || ''} ${event.bodyText || event.snippet || ''}`));
     const freeSlots = wantsSchedule && calendarAvailable ?
     findFreeSlots({
       busy,

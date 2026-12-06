@@ -56,6 +56,26 @@ function isActionableEvent(event, ex, request, summary) {
 // A task exists for a processed message whose extraction establishes an
 // actual action item (see the gate above). Quarantined (injection-suspected)
 // messages never produce tasks: their text is untrusted by definition.
+// A heuristic "request" is sometimes just the date fragment ("deadline to
+// Wed, 09 Dec", "due: INR 649"). Those make poor titles, so fall back to the
+// email subject, which the student recognises.
+const DATE_FRAGMENT = /^(?:the\s+)?(?:deadline|due|by|on|before|until|date|amount)\b/i;
+export function cleanSubject(subject) {
+  let s = String(subject || '').trim();
+  for (let i = 0; i < 5; i++) {
+    const next = s.replace(/^(?:\[[^\]]{1,20}\]\s*|(?:re|fwd?|fw)\s*:\s*)/i, '').trim();
+    if (next === s) break; s = next;
+  }
+  return s;
+}
+export function taskTitle(request, summary, subject) {
+  const r = String(request || '').trim();
+  if (r && !DATE_FRAGMENT.test(r) && r.split(/\s+/).length >= 2) return r;
+  const subj = cleanSubject(subject);
+  if (subj && subj !== '(no subject)') return subj;
+  return r || String(summary || '').trim() || 'Review this message';
+}
+
 export function deriveTasks(events, taskStates, runs = [], now = new Date()) {
   const stateByTask = new Map((taskStates || []).map((s) => [s.taskId, s]));
   const extractorByEvent = new Map();
@@ -79,7 +99,7 @@ export function deriveTasks(events, taskStates, runs = [], now = new Date()) {
       id,
       eventId: event.id,
       userId: event.userId,
-      title: redactForInference(request || summary || 'Review this message').slice(0, 180),
+      title: redactForInference(taskTitle(request, summary, event.subject)).slice(0, 180),
       requestedAction: ex.requestedAction || 'review',
       deadline,
       // Honesty rule: a parsed deadline is a date found in message text,

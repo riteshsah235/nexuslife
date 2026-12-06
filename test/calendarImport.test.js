@@ -199,3 +199,12 @@ test('live calendar check route needs a grant and returns only a count, never de
     assert.deepEqual(Object.keys(body).sort(), ['busyBlocksNext7Days', 'checkedAt', 'ok', 'source']);
   } finally { globalThis.fetch = native; appConfig.enableCalendar = false; appConfig.googleConfigured = false; await appStore.remove('connections', () => true); }
 });
+
+test('a time inside a bill is not treated as a meeting request, so no slots are offered', async () => {
+  const event = { ...demoEvents('u1').find(e => e.externalId === 'demo-msg-005'), userId: 'u1', demo: false };
+  const f = pipeline({ calendarStatus: async () => ({ available: true, source: 'file', complete: true, label: 'file' }), getBusy: async () => [] });
+  await runEvent({ ...f, event });
+  const card = f.store.findOne('approvals', () => true);
+  assert.ok(card, "a reply card is still prepared");
+  assert.equal(card.freeSlots.length, 0);
+});
