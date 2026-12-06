@@ -1,13 +1,30 @@
 # NexusLife
 
-A private inbox-review workspace. Read a message, prepare reply text, review the evidence, stay in control.
+**Never miss a deadline hidden in your inbox.**
 
-**Application:** https://nexuslife-dg8a.onrender.com/
-**Status:** tested private beta, not a verified public Gmail product or a production availability promise.
-**License:** all rights reserved. This is a private repository.
+NexusLife reads your email, finds the requests and deadlines inside, checks them against your calendar, and prepares a suggested reply. You review everything. It never sends anything on its own.
 
-See [original blueprint coverage](docs/blueprint-coverage.md) for implemented, staged,
-unbuilt and externally gated outcomes. This release does not complete the whole blueprint.
+**Live app:** https://nexuslife-dg8a.onrender.com/ (free hosting, so the first load can take about a minute while the server wakes up)
+
+## How it works
+
+1. **Sign in** with Google or email and password, then optionally connect Gmail (read-only).
+2. **NexusLife reads your newest messages** and pulls out what each one asks for and by when. Every date is shown next to the email it came from and labelled *unconfirmed* until you check it.
+3. **It checks your calendar** (read-only free/busy, or a calendar file you import) and suggests open time slots.
+4. **It drafts a reply** inside the app. You edit it, copy it and send it yourself.
+
+## Why you can trust it
+
+- **Read-only.** Gmail and Calendar access are read-only. Sending, Gmail drafts and Calendar writes are switched off in code.
+- **Nothing invented.** Dates and amounts are quoted from the email and marked unconfirmed. Suspicious emails are held back, not acted on.
+- **Private by design.** Each user gets a separate workspace and encryption key. Calendar times never go to the AI model. The optional AI (Groq) runs with zero data retention and only after you opt in.
+- **Auditable.** Every action is recorded in a tamper-evident audit log you can see.
+
+## Status
+
+A tested private beta built by one student developer. Gmail connection is currently limited to an approved trial account because the Google app is not yet verified. It is not a production service and makes no uptime promise. See [blueprint coverage](docs/blueprint-coverage.md) for what is built, staged and not yet built.
+
+**License:** all rights reserved. The code is public to read, but it may not be copied, reused or deployed without permission. See [LICENSE](LICENSE).
 
 ## What works now
  
