@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#ffffff">
 <title>Log in | NexusLife</title><meta name="description" content="Log in or create your NexusLife account.">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<script src="/theme.js"></script>
+<script src="/report.js"></script><script src="/theme.js"></script>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><script src="/install.js" defer></script>
 <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/site.css">
 </head>
@@ -18,7 +18,7 @@
 <ul class="checks"><li>Signing up creates an account only. It does not grant Gmail access.</li><li>Gmail is optional, read-only and connected later.</li><li>NexusLife does not send email.</li></ul></aside>
 <div class="auth-main"><div class="auth-box"><h2 id="auth-title">Log in</h2><p class="hint" id="auth-sub">Welcome back.</p>
 <div class="seg" role="tablist"><button role="tab" id="tab-login" aria-selected="true" data-mode="login">Log in</button><button role="tab" id="tab-signup" aria-selected="false" data-mode="signup">Create account</button></div>
-<div id="auth-unavailable" class="notice" hidden>Sign-in is not available right now.</div>
+<div id="auth-unavailable" class="notice" hidden>NexusLife is waking up. The free server takes about a minute to start, and this page will continue by itself.</div>
 <div id="google-box" hidden><a class="btn" id="google-link" href="/api/auth/google/start">Continue with Google</a><p class="hint">Google sign-in is in private testing.</p></div>
 <div id="email-box" hidden><div class="divider" id="or-divider">or use your email</div>
 <form id="email-auth-form" novalidate><div class="field"><label for="auth-email">Email address</label><input id="auth-email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></div>

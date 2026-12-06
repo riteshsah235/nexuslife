@@ -641,8 +641,16 @@ async function loadSettings() {
 document.querySelectorAll('[data-open-settings]').forEach(b => b.addEventListener('click', () => document.querySelector('[data-tab=settings]').click()));
 // ---------- boot ----------
 (async () => {
-  try { await loadStatus(); }
-  catch { $('#brief-body').innerHTML = '<div class="empty"><strong>NexusLife is waking up.</strong><p>The free server sleeps when nobody uses it and takes about a minute to start. Refresh in a moment.</p></div>'; $('#summary-line').textContent = 'Starting up…'; return; }
+  // The free server can still be starting. Retry quietly for up to 2 minutes.
+  for (let attempt = 0; ; attempt++) {
+    try { await loadStatus(); break; }
+    catch {
+      if (attempt >= 24) { $('#brief-body').innerHTML = '<div class="empty"><strong>NexusLife could not be reached.</strong><p>Check your internet connection and refresh the page.</p></div>'; $('#summary-line').textContent = 'Not connected.'; return; }
+      $('#brief-body').innerHTML = '<div class="empty"><strong>NexusLife is waking up.</strong><p>The free server sleeps when nobody uses it and takes about a minute to start. This page will continue by itself.</p></div>';
+      $('#summary-line').textContent = 'Starting up…';
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
   const params = new URLSearchParams(location.search);
   const errors = { expired: 'Sign-in expired. Please start again.', cancelled: 'Google sign-in was cancelled. No new access was granted.', session_changed: 'Your session changed. Start Gmail connection again.', account_mismatch: 'Use the same account you signed in with.', gmail_testing_only: 'Gmail connection is limited to the private trial account.', gmail_scope_missing: 'Gmail read-only permission was not granted.', refresh_missing: 'Google did not provide offline access. The existing connection has not been removed.', failed: 'Sign-in could not finish. Please try again.' };
   if (params.has('auth_error')) toast(errors[params.get('auth_error')] || errors.failed);

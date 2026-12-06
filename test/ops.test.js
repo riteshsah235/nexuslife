@@ -59,3 +59,22 @@ test('logged-out rate limits are per visitor behind a shared proxy address', asy
   const other = await hit('198.51.100.8');
   assert.notEqual(other.status, 429);
 });
+
+test('health is cheap and reports readiness; db check works in demo storage', async () => {
+  const h = await (await fetch(base + '/health')).json();
+  assert.equal(h.ok, true); assert.equal(typeof h.ready, 'boolean'); assert.equal(typeof h.uptimeSeconds, 'number');
+  const d = await fetch(base + '/health/db');
+  assert.equal(d.status, 200); assert.equal((await d.json()).database, 'local-demo');
+});
+
+test('client errors are accepted, redacted in logs and need the app header', async () => {
+  const lines = []; const orig = console.error; console.error = (l) => lines.push(String(l));
+  try {
+    const ok = await fetch(base + '/api/client-error', { method: 'POST', headers: { 'content-type': 'application/json', 'x-nexuslife-request': '1', 'x-forwarded-for': '203.0.113.90' }, body: JSON.stringify({ page: '/workspace', message: 'boom for bob@example.invalid', source: 'http://x/app.js', line: 12 }) });
+    assert.equal(ok.status, 204);
+    const entry = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((e) => e?.context === 'client /workspace');
+    assert.ok(entry); assert.ok(!JSON.stringify(entry).includes('bob@example.invalid'));
+    const blocked = await fetch(base + '/api/client-error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(blocked.status, 403);
+  } finally { console.error = orig; }
+});

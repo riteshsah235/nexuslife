@@ -52,7 +52,10 @@ async function passkey(){
     location.assign('/workspace');
   }catch(e){say(e.name==='NotAllowedError'?'Passkey request cancelled. Your existing sign-in still works.':e.message,true);}}
 (async()=>{
-  try{status=await api('/api/status');}catch{$('#auth-unavailable').hidden=false;return;}
+  for(let attempt=0;;attempt++){
+    try{status=await api('/api/status');$('#auth-unavailable').hidden=true;break;}
+    catch{$('#auth-unavailable').hidden=false;if(attempt>=24)return;await new Promise(r=>setTimeout(r,5000));}
+  }
   if(status.mode!=='live'||status.signedIn){location.replace('/workspace');return;}
   const errs={expired:'Sign-in expired. Please start again.',cancelled:'Google sign-in was cancelled. No new access was granted.',account_mismatch:'Use the same account you signed in with.',gmail_testing_only:'Gmail connection is limited to the private trial account.',failed:'Sign-in did not complete. Please try again.'};
   const p=new URLSearchParams(location.search);

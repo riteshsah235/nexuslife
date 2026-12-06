@@ -252,7 +252,30 @@ function route(method, pattern, handler) {
   routes.push({ method, rx, keys, handler, path: String(pattern) });
 }
 
-route('GET', '/health', (req, res) => json(res, 200, { ok: true, mode: config.mode(), revision: config.revision }));
+// Cheap liveness for Render's health check: no database call, so frequent
+// checks never keep the free database awake.
+const bootedAt = Date.now();
+route('GET', '/health', (req, res) => json(res, 200, { ok: true, mode: config.mode(), revision: config.revision, ready: startupRecovery.isReady(), uptimeSeconds: Math.round((Date.now() - bootedAt) / 1000) }));
+
+// On-demand database check for people, rate limited. Reports status only.
+route('GET', '/health/db', async (req, res) => {
+  if (limited(req, 'health-db', 6)) return json(res, 429, { ok: false, error: 'Wait a minute before checking again' });
+  if (typeof rawStore.query !== 'function') return json(res, 200, { ok: true, database: 'local-demo' });
+  const started = Date.now();
+  try { await rawStore.query('SELECT 1'); json(res, 200, { ok: true, database: 'reachable', ms: Date.now() - started }); }
+  catch (err) { logError('health.db', err); json(res, 503, { ok: false, database: 'unreachable' }); }
+});
+
+// Browser errors from NexusLife pages, logged without personal data.
+route('POST', '/api/client-error', async (req, res) => {
+  if (limited(req, 'client-error', 10)) return json(res, 429, { ok: false });
+  const body = await readBody(req).catch(() => null);
+  const page = typeof body?.page === 'string' && /^\/[a-z./-]{0,40}$/.test(body.page) ? body.page : 'unknown';
+  const message = typeof body?.message === 'string' ? body.message.slice(0, 300) : 'unknown';
+  const where = typeof body?.source === 'string' ? body.source.replace(/^https?:\/\/[^/]+/, '').slice(0, 80) : '';
+  logError(`client ${page}`, { name: 'ClientError', message: `${message}${where ? ' @ ' + where + ':' + (Number(body?.line) || 0) : ''}` });
+  res.writeHead(204, { 'cache-control': 'no-store' }); res.end();
+});
 
 route('GET', '/api/status', async (req, res) => {
   const userId = await currentUser(req);
@@ -1148,7 +1171,7 @@ const server = http.createServer(async (req, res) => {
     if (m) {
       req.params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
       try {
-        if(pathname==='/health')return await r.handler(req,res,req.params,url);
+        if(pathname==='/health'||pathname==='/health/db')return await r.handler(req,res,req.params,url);
         return await maintenanceRuntime.run(()=>r.handler(req, res, req.params, url));
       } catch (err) {
         if(err instanceof MaintenanceFenced){res.setHeader('retry-after','60');return json(res,503,{error:'Workspace maintenance in progress. Please try again shortly.'});}
