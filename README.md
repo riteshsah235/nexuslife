@@ -13,6 +13,20 @@ NexusLife reads your email, finds the requests and deadlines inside, checks them
 3. **It checks your calendar** (read-only free/busy, or a calendar file you import) and suggests open time slots.
 4. **It drafts a reply** inside the app. You edit it, copy it and send it yourself.
 
+## Screenshots
+
+These come from the built-in sample-data demo (run `npm start` with no Google credentials). The emails are invented examples, not real users or real mail.
+
+![NexusLife home page](docs/screenshots/home.png)
+
+A review card for a sample email: the request, the deadline found in the text (marked for review), free calendar slots and a draft you approve or reject. Nothing is sent.
+
+![Review card for a sample viva email](docs/screenshots/review-card.png)
+
+Tasks pulled from sample mail. Each date is labelled unconfirmed and linked to its source message.
+
+![Tasks view with unconfirmed dates](docs/screenshots/tasks.png)
+
 ## Why you can trust it
 
 - **Read-only.** Gmail and Calendar access are read-only. Sending, Gmail drafts and Calendar writes are switched off in code.
