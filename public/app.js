@@ -1,6 +1,8 @@
 /* NexusLife UI client */
 const $ = (sel) => document.querySelector(sel);
-const state = { status: null, tab: 'approvals' };
+const state = { status: null, tab: 'brief' };
+document.getElementById('main')?.setAttribute('class', 'tab-brief');
+const setPendingCount = (n) => document.querySelectorAll('.pending-count').forEach((el) => { el.textContent = n || ''; });
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
@@ -34,12 +36,18 @@ function fmtTime(iso) {
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
     state.tab = btn.dataset.tab;
-    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-current', b === btn ? 'page' : 'false'));
-    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-current', b.dataset.tab === state.tab ? 'page' : 'false'));
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
+    $('#main')?.setAttribute('class', 'tab-' + state.tab);
+    const more = $('#more-menu'); if (more) { more.open = false; more.classList.toggle('has-active', !!more.querySelector('.tab.active')); }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${state.tab}`));
     loadTab();
   });
 });
+
+$('#bottom-more')?.addEventListener('click', () => { const m = $('#more-menu'); if (m) { m.open = true; window.scrollTo({ top: 0, behavior: 'smooth' }); m.querySelector('.tab')?.focus({ preventScroll: true }); } });
+document.addEventListener('click', (e) => { const m = $('#more-menu'); if (m?.open && !m.contains(e.target) && !e.target.closest('#bottom-more')) m.open = false; });
 
 async function loadTab() {
   try {
@@ -121,25 +129,23 @@ async function loadStatus() {
   state.status = await api('/api/status');
   const chip = $('#mode-chip');
   if (state.status.mode === 'live') { chip.textContent = 'LIVE'; chip.className = 'chip live'; }
-  else { chip.textContent = 'DEMO - sample mail'; chip.className = 'chip demo'; }
+  else { chip.textContent = 'Sample data'; chip.className = 'chip demo'; }
   $('#user-chip').textContent = state.status.mode === 'live' && state.status.signedIn ? (state.status.user?.email || state.status.connection?.email || 'Signed in') : '';
-  $('#ingest').innerHTML = state.status.mode === 'live' ? 'Sync inbox <span>↗</span>' : 'Run sample inbox <span>↗</span>';
+  $('#ingest').textContent = state.status.mode === 'live' ? 'Check inbox now' : 'Load sample inbox';
   $('#demo-notice').classList.toggle('hidden', state.status.mode !== 'demo');
-  $('#metric-source').textContent = state.status.mode === 'demo' ? 'sample messages' : 'inbox messages';
   const live = state.status.mode === 'live';
   const signedIn = state.status.signedIn;
   $('#rail-connection').textContent = state.status.connection ? 'Google connected' : live ? (signedIn ? 'Google not connected' : 'Sign in required') : 'Sample workspace';
   $('#rail-connection-copy').textContent = state.status.connection ? 'Your Google account is connected. Sending stays disabled.' : live ? (signedIn ? 'Your account is ready. Gmail access is optional and separate from login.' : 'Your private workspace is hidden until you sign in. No sample data is shown.') : 'Google is not connected. Only sample data is in use.';
   $('#ingest').disabled = live && (!signedIn || !state.status.connection);
   $('#logout').classList.toggle('hidden', !live || !signedIn);
-  $('.metric-word').textContent = live && !state.status.draftsEnabled ? 'Read-only.' : 'Drafts only.';
-  const steps = document.querySelectorAll('.rail-card li');
-  steps[1].innerHTML = '<span>02</span> ' + (live && !state.status.calendarConnected ? 'Flag unchecked availability' : 'Check the calendar');
-  steps[2].innerHTML = '<span>03</span> ' + (live && !state.status.draftsEnabled ? 'Prepare reply text in app' : 'Prepare the draft');
+  const hour = new Date().getHours();
+  const name = (state.status.user?.name || '').split(' ')[0];
+  $('#greeting').textContent = (hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '') + '.';
   $('#panel-memory > .hint').textContent = live ? 'Memory entries stay in your private workspace and are available after sign-in.' : 'Personal memory entry is unavailable in the shared demo.';
   $('#approvals-hint').textContent = state.status.mode === 'live'
-    ? (state.status.draftsEnabled ? 'Prepared replies with source checks. Review before creating a Gmail draft. Nothing is sent.' : 'Read-only Gmail trial. Reply text stays in this app, not Gmail. Availability uses primary Google Calendar free/busy when connected, or a current file import; otherwise it is marked not checked.')
-    : 'Explore the workflow with sample mail and calendar data. Approvals record sample drafts only. Nothing goes to Gmail.';
+    ? (state.status.draftsEnabled ? 'Suggested replies with the original email beside them. Review before creating a Gmail draft. Nothing is sent.' : 'Suggested replies for emails that need an answer. Copy one, paste it into Gmail and send it yourself. Nothing is sent from here.')
+    : 'Suggested replies for the sample emails. Approving only records it in this demo. Nothing goes to Gmail.';
   $('#memory-text').disabled = state.status.mode === 'demo' || !signedIn;
   $('#memory-form button').disabled = state.status.mode === 'demo' || !signedIn;
   if (state.status.mode === 'demo') $('#memory-text').placeholder = 'Personal memory entry is disabled in this shared demo';
@@ -155,9 +161,10 @@ $('#ingest').addEventListener('click', async () => {
     const result = state.status.mode === 'live'
       ? await api('/api/sync', { method: 'POST', body: '{}' })
       : await api('/api/demo/ingest', { method: 'POST', body: '{}' });
-    toast(state.status.mode === 'live' ? 'Inbox sync queued. Check Activity for progress.' : `Ingested ${result.ingested} sample message(s)`);
+    toast(state.status.mode === 'live' ? 'Checking your inbox. New items appear in a minute.' : `Loaded ${result.ingested} sample email${result.ingested === 1 ? '' : 's'}`);
     await loadStatus();
     await loadApprovals();
+    if (state.tab !== 'approvals') await loadTab();
   } catch (err) { toast(err.message); }
   finally { $('#ingest').disabled = false; $('#ingest').removeAttribute('aria-busy'); }
 });
@@ -182,75 +189,100 @@ async function loadApprovals() {
   if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut();
   const [{ approvals }, { events }] = await Promise.all([api('/api/approvals'), api('/api/events')]);
   if (state.status?.mode === 'live' && !state.status.connection && !approvals.length) {
-    $('#metric-pending').textContent = '0'; $('#metric-processed').textContent = String(events.length);
-    $('#pending-count').textContent = '';
+    setPendingCount(0);
     $('#approval-list').innerHTML = `<div class="empty"><strong>Welcome to your private workspace.</strong><p>Signing in does not grant inbox access. You can save preferences in Memory now.</p><p class="hint">${state.status.gmailConnectionAllowed ? 'Connect Gmail separately if you want this trial to read your inbox. Google will show its testing warning; review read-only access before continuing.' : 'Gmail connection is limited to the approved private trial account. Broader Gmail access needs a separate Google release review.'}</p>${state.status.gmailConnectionAllowed ? '<a class="primary login-link" href="/api/integrations/google/start">Connect Gmail read-only</a>' : ''}</div>`;
     return;
   }
   const pending = approvals.filter((a) => a.status === 'pending');
-  $('#pending-count').textContent = pending.length || '';
-  $('#metric-pending').textContent = pending.length;
-  $('#metric-processed').textContent = events.length;
+  setPendingCount(pending.length);
+  state.pendingCount = pending.length;
+  renderFreeRail(approvals);
   const list = $('#approval-list');
   if (!approvals.length) {
-    list.innerHTML = state.status.mode === 'live' ? '<div class="empty"><strong>Your review queue is clear.</strong><p>Sync your connected inbox to check for new messages. Nothing is sent.</p></div>' : '<div class="empty"><strong>A clearer next step starts here.</strong><p>Run the sample inbox. No real account is touched.</p></div>';
+    list.innerHTML = state.status.mode === 'live' ? '<div class="empty"><strong>Your review queue is clear.</strong><p>Sync your connected inbox to check for new messages. Nothing is sent.</p></div>' : '<div class="empty"><strong>No replies yet.</strong><p>Load the sample inbox to see how suggested replies work. No real account is touched.</p></div>';
     return;
   }
   list.innerHTML = (state.status.mode === 'live' && !state.status.connection ? '<div class="empty"><strong>Gmail is disconnected.</strong><p>Your saved review cards remain available below. Sync is paused. Reconnecting is optional and requires fresh consent from Settings.</p></div>' : '') + approvals.map(cardHtml).join('');
   list.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', () => approve(b.dataset.approve)));
   list.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => rejectCard(b.dataset.reject)));
   list.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
-    const box = document.getElementById(`draftbox-${b.dataset.edit}`);
-    box.style.display = box.style.display === 'none' ? '' : 'none';
+    const box = document.getElementById(`draftbox-${b.dataset.edit}`), view = document.getElementById(`draftview-${b.dataset.edit}`);
+    const editing = box.style.display === 'none';
+    box.style.display = editing ? '' : 'none'; if (view) view.style.display = editing ? 'none' : '';
+    b.textContent = editing ? 'Done editing' : 'Edit';
+    if (!editing && view) view.textContent = document.getElementById(`body-${b.dataset.edit}`)?.value || '';
   }));
+  list.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => copyReply(b.dataset.copy)));
 }
+
+function shortDate(iso, withTime = true) {
+  if (!iso) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, withTime ? { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function senderName(from) { return String(from || '').replace(/<[^>]*>/, '').replace(/"/g, '').trim() || 'Unknown sender'; }
 
 function cardHtml(a) {
   const storedVerification=a.verification||{checks:[]};
   const v={...storedVerification,checks:(storedVerification.checks||[]).map(c=>c.name==='deadline_consistent'&&!c.status?{...c,skipped:true,status:'not-checked',detail:'Older deadline check did not record a comparable citation. Verify the source yourself.'}:c)};
-  const flags = [];
-  flags.push(a.draft?.generator === 'groq' ? '<span class="flag info">AI suggestion · Groq. Review carefully.</span>' : '<span class="flag info">Template reply · not AI-generated</span>');
-  if (a.draft?.needsInput) flags.push('<span class="flag warn">Needs your input before use</span>');
-  if (a.sourceEvent?.demo) flags.push('<span class="flag info">sample data</span>');
-  if (a.extractionSummary?.injectionSuspected) flags.push('<span class="flag bad">injection suspected - treated as data</span>');
-  if (a.extractionSummary?.deadline) flags.push(`<span class="flag warn">deadline ${esc(fmtTime(a.extractionSummary.deadline))}</span>`);
+  const live = state.status?.mode === 'live';
+  const pending = a.status === 'pending';
+  const tags = [];
+  if (a.draft?.generator === 'groq') tags.push('<span class="tag info">Written by AI, check it carefully</span>');
+  if (a.draft?.needsInput) tags.push('<span class="tag warn">Needs your input</span>');
+  if (a.extractionSummary?.injectionSuspected) tags.push('<span class="tag bad">Suspicious email, treated as text only</span>');
+  if (a.extractionSummary?.deadline) tags.push(`<span class="tag warn">Deadline ${esc(shortDate(a.extractionSummary.deadline))}, check the email</span>`);
+  if (!pending) tags.push(`<span class="tag ${a.status === 'rejected' ? 'bad' : ['uncertain', 'executing'].includes(a.status) ? 'warn' : 'ok'}">${esc({ rejected: 'Dismissed', executed: 'Approved', approved: 'Approved', done: 'Approved' }[a.status] || a.status)}</span>`);
   const measuredChecks=v.checks.filter(c=>!c.skipped),passedChecks=measuredChecks.filter(c=>c.ok).length,skippedChecks=v.checks.filter(c=>c.skipped).length;
-  flags.push(a.replyQuality?.needsReview?'<span class="flag warn">Reply needs your review</span>':v.ok&&passedChecks&&skippedChecks===0?'<span class="flag ok">Limited checks passed</span>':'<span class="flag warn">Some checks unknown or need review</span>');
-  const statusFlag = a.status === 'pending' ? '' : `<span class="flag ${a.status === 'rejected' ? 'bad' : ['uncertain', 'executing'].includes(a.status) ? 'warn' : 'ok'}">${esc(a.status)}</span>`;
-
-  const checkNames = { recipient_in_thread: 'Recipient matches the thread', proposed_slots_free: 'Calendar availability', no_new_links: 'No unexpected links', no_new_body_addresses:'No new email addresses in body', deadline_consistent: 'Deadline check' };
-  const checks = (v.checks || []).map((c) => `<li class="${c.skipped?'not-checked':c.ok ? 'ok' : 'fail'}">${c.skipped?'Not checked · ':''}${esc(checkNames[c.name] || c.name)}: ${esc(c.detail)}</li>`).join('');
-  const slots = (a.freeSlots || []).map((s) => `<span class="flag ok">${esc(fmtTime(s.start))}</span>`).join('');
-  const conflicts = (a.conflicts || []).map((c) => `<span class="flag warn">clashes: ${esc(fmtTime(c.start))}</span>`).join('');
-
-  return `<div class="card ${a.status === 'pending' ? '' : 'done'}">
-    <div class="card-head"><span class="sender-avatar" aria-hidden="true">${esc((a.sourceEvent?.from || 'N').charAt(0).toUpperCase())}</span><div><h4>${esc(a.sourceEvent?.subject || '(no subject)')}</h4>
-    <div class="meta">${esc(a.sourceEvent?.from || '')} &middot; ${esc(fmtTime(a.sourceEvent?.date))}</div></div></div>
-    <div class="flags">${flags.join('')}${statusFlag}</div>
-    <dl class="kv">
-      <dt>Summary</dt><dd>${esc(plainPreview(a.extractionSummary?.summary || ''))}</dd>
-      ${conflicts ? `<dt>Conflict</dt><dd>${conflicts}</dd>` : ''}
-      ${slots ? `<dt>Free slots</dt><dd>${slots}</dd>` : ''}
-      ${a.draft?.needsInput ? `<dt>Your decision</dt><dd>${esc(a.draft.questionForUser)}</dd>` : ''}
-      <dt>Policy</dt><dd>${esc((a.policy?.reasons || []).join('; '))}</dd>
-    </dl>
-    <details class="checks-disclosure ${skippedChecks||!v.ok?'review-needed':''}"><summary>${passedChecks} passed, ${measuredChecks.length-passedChecks} failed, ${skippedChecks} not checked. View details</summary><ul class="checks">${checks}</ul></details>
-    <details class="checks-disclosure ${a.replyQuality?.needsReview?'review-needed':''}"><summary>Reply completeness and tone hints${a.replyQuality?.needsReview?' · review needed':''}</summary><p class="hint">${esc(a.replyQuality?.note||'No reply-quality hints were recorded for this older card. Review the source yourself; missing hints do not mean the reply is complete or safe to use.')}</p>${a.replyQuality?.modelReview?`<p class="hint">AI advisory review: ${esc(a.replyQuality.modelReview.status)}. Covers only pre-Calendar drafting facts, not fresh availability, original attachment contents or a verified complete source. No findings is not a pass or approval.</p>${a.replyQuality.modelReview.findings?.length?'<ul>'+a.replyQuality.modelReview.findings.map(f=>`<li>${esc(f.text)}</li>`).join('')+'</ul>':''}`:''}${a.replyQuality?.findings?.length?'<ul>'+a.replyQuality.findings.map(f=>`<li>${esc(f.text)}</li>`).join('')+'</ul>':a.replyQuality?'<p class="hint">No listed pattern triggered. This is not approval of completeness, tone, claims or commitments.</p>':''}</details>
-    <div class="draft-box">
-      <button class="ghost" data-edit="${a.id}" type="button">${a.status === 'pending' ? 'Review / edit draft' : 'View draft'}</button>
-      <div id="draftbox-${a.id}" style="display:none; margin-top:10px;">
-        <label>To</label><input type="text" value="${esc((a.draft.to || []).join(', '))}" disabled>
-        <label>Subject</label><input type="text" id="subject-${a.id}" value="${esc(a.draft.subject)}" ${a.status === 'pending' ? '' : 'disabled'}>
-        <label>Body</label><textarea id="body-${a.id}" ${a.status === 'pending' ? '' : 'disabled'}>${esc(a.draft.bodyText)}</textarea>
-      </div>
+  const checkNames = { recipient_in_thread: 'Reply goes to the person who wrote', proposed_slots_free: 'Suggested times are free', no_new_links: 'No new links added', no_new_body_addresses:'No new email addresses added', deadline_consistent: 'Deadline matches the email' };
+  const checks = (v.checks || []).map((c) => `<li class="${c.skipped?'not-checked':c.ok ? 'ok' : 'fail'}">${c.skipped?'Not checked: ':c.ok?'':'Problem: '}${esc(checkNames[c.name] || c.name)}. <span class="meta">${esc(c.detail)}</span></li>`).join('');
+  const slots = (a.freeSlots || []).map((s) => `<span class="slot">${esc(shortDate(s.start))}</span>`).join('');
+  const conflicts = (a.conflicts || []).map((c) => `<span class="tag warn">You're busy at ${esc(shortDate(c.start))}</span>`).join('');
+  const quality = a.replyQuality?.findings?.length ? '<ul>' + a.replyQuality.findings.map(f => `<li>${esc(f.text)}</li>`).join('') + '</ul>' : '';
+  const canApprove = !live || state.status?.draftsEnabled;
+  const primary = pending ? (canApprove
+      ? `<button class="ok" data-approve="${a.id}">${live ? 'Approve Gmail draft' : 'Approve and copy'}</button>`
+      : `<button class="ok" data-copy="${a.id}">Copy reply</button>`) : `<button class="ghost" data-copy="${a.id}">Copy reply</button>`;
+  return `<article class="card reply-card ${pending ? '' : 'done'}">
+    <div class="card-head"><div><h3>${esc(a.sourceEvent?.subject || '(no subject)')}</h3>
+    <div class="meta">${esc(senderName(a.sourceEvent?.from))} · ${esc(shortDate(a.sourceEvent?.date))}${a.sourceEvent?.demo ? ' · sample' : ''}</div></div></div>
+    ${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}
+    <p class="ask"><span>From the email:</span> ${esc(plainPreview(a.extractionSummary?.summary || a.sourceEvent?.snippet || ''))}</p>
+    ${conflicts ? `<div class="tags">${conflicts}</div>` : ''}
+    ${slots ? `<div class="slots" aria-label="Free times you could offer">${slots}</div>` : ''}
+    ${a.draft?.needsInput ? `<p class="ask"><span>Decide first:</span> ${esc(a.draft.questionForUser)}</p>` : ''}
+    <div class="draft-view" id="draftview-${a.id}">${esc(a.draft.bodyText)}</div>
+    <div id="draftbox-${a.id}" class="draft-edit" style="display:none">
+      <label for="subject-${a.id}">Subject</label><input type="text" id="subject-${a.id}" value="${esc(a.draft.subject)}" ${pending ? '' : 'disabled'}>
+      <label for="body-${a.id}">Reply</label><textarea id="body-${a.id}" rows="8" ${pending ? '' : 'disabled'}>${esc(a.draft.bodyText)}</textarea>
+      <p class="hint">To: ${esc((a.draft.to || []).join(', '))}</p>
     </div>
     ${a.status === 'uncertain' ? '<p class="action-note">The Gmail result was not confirmed. Check Gmail drafts before any further action. Automatic retry is disabled.</p>' : ''}
-    <div class="source"><strong>Source excerpt</strong> (${a.sourceEvent?.demo ? 'sample' : 'inbox'}): ${esc(plainPreview(a.sourceEvent?.snippet || ''))}</div>
-    ${a.status === 'pending' ? `<div class="card-actions">
-      <button class="ok" data-approve="${a.id}" ${state.status?.mode === 'live' && !state.status.draftsEnabled ? 'disabled' : ''}>${state.status?.mode === 'live' ? (state.status.draftsEnabled ? 'Approve Gmail draft' : 'Gmail drafts not connected') : 'Approve sample draft'} <span>↗</span></button>
-      <button class="danger ghost" data-reject="${a.id}">Reject</button>
-    </div><div class="action-note">${state.status?.mode === 'live' ? (state.status.draftsEnabled ? 'Creates a draft in Gmail. Does not send.' : 'In-app reply text only. Gmail draft writing is not connected. Calendar checks depend on your connected availability source.') : 'Sample only. Recorded in this demo, nothing sent to Gmail.'}</div>` : ''}
-  </div>`;
+    <div class="card-actions">${primary}${pending ? `<button class="ghost" data-edit="${a.id}" type="button">Edit</button><button class="ghost" data-reject="${a.id}">Dismiss</button>` : ''}<span class="action-note">${live && state.status?.draftsEnabled ? 'Creates a Gmail draft. Never sends.' : 'Nothing is sent. You paste it into Gmail yourself.'}</span></div>
+    <details class="why"><summary>Why this reply${skippedChecks || !v.ok || a.replyQuality?.needsReview ? ' · worth a second look' : ''}</summary>
+      <p class="hint">${a.draft?.generator === 'groq' ? 'Written by AI (Groq) from the email text.' : 'Written from a template using the email text. No AI was used.'} ${passedChecks} of ${v.checks.length} safety checks passed${skippedChecks ? `, ${skippedChecks} could not be checked` : ''}.</p>
+      <ul class="checks">${checks}</ul>${quality}
+      <p class="hint"><strong>Original email:</strong> ${esc(plainPreview(a.sourceEvent?.snippet || ''))}</p>
+    </details>
+  </article>`;
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch { const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok; }
+}
+async function copyReply(id) {
+  const body = document.getElementById(`body-${id}`)?.value || document.getElementById(`draftview-${id}`)?.textContent || '';
+  toast(await copyText(body) ? 'Reply copied. Paste it into Gmail to send it yourself.' : 'Could not copy. Select the reply text and copy it manually.');
+}
+
+function renderFreeRail(approvals) {
+  const el = $('#rail-free-list'); if (!el) return;
+  const seen = new Set(), slots = [];
+  for (const a of approvals) for (const s of a.freeSlots || []) if (!seen.has(s.start) && Date.parse(s.start) > Date.now()) { seen.add(s.start); slots.push(s); }
+  slots.sort((x, y) => Date.parse(x.start) - Date.parse(y.start));
+  el.innerHTML = slots.length ? slots.slice(0, 5).map((s) => `<div class="free-row"><span>${esc(shortDate(s.start, false))}</span><span>${esc(new Date(s.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}${s.end ? ' to ' + esc(new Date(s.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) : ''}</span></div>`).join('') : '<p class="hint">Free times appear here when an email asks to meet and a calendar is available.</p>';
 }
 
 async function approve(id) {
@@ -261,7 +293,8 @@ async function approve(id) {
       method: 'POST',
       body: JSON.stringify({ draft: subject !== undefined ? { subject, bodyText } : undefined }),
     });
-    toast(state.status.mode === 'demo' ? 'Sample draft recorded. Nothing sent to Gmail.' : 'Gmail draft created. Nothing sent.');
+    const copied = state.status.mode === 'demo' && await copyText(bodyText || '');
+    toast(state.status.mode === 'demo' ? (copied ? 'Approved and copied. Nothing was sent.' : 'Approved in the demo. Nothing was sent.') : 'Gmail draft created. Nothing sent.');
     await loadApprovals();
   } catch (err) { toast(err.message); }
 }
@@ -269,38 +302,60 @@ async function approve(id) {
 async function rejectCard(id) {
   try {
     await api(`/api/approvals/${id}/reject`, { method: 'POST', body: '{}' });
-    toast('Rejected. Nothing will be executed.');
+    toast('Dismissed. Nothing will happen with this reply.');
     await loadApprovals();
   } catch (err) { toast(err.message); }
 }
 
 // ---------- brief ----------
+function dateBlock(iso) {
+  if (!iso) return '<div class="date-block none"><small>No</small><strong>date</strong></div>';
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + 'T12:00:00') : new Date(iso);
+  return `<div class="date-block"><small>${esc(d.toLocaleDateString(undefined, { weekday: 'short' }))}</small><strong>${d.getDate()}</strong></div>`;
+}
+function deadlineRow(t, withActions = false) {
+  const dateOnly = t.deadline && /^\d{4}-\d{2}-\d{2}$/.test(t.deadline);
+  const past = t.deadline && Date.parse(t.deadline) < Date.now() && t.status === 'open';
+  const when = t.deadline ? (dateOnly ? 'date only' : new Date(t.deadline).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) : '';
+  const tag = t.deadline ? `<span class="tag ${past ? 'bad' : 'warn'}">${past ? 'Date may have passed' : 'Date from email, check it'}</span>` : '<span class="tag info">No date in the email</span>';
+  const actions = withActions && state.status?.mode !== 'demo' ? (t.status === 'open' ? `<button class="ghost small" data-task-done="${esc(t.id)}">Done</button><button class="ghost small" data-task-dismiss="${esc(t.id)}">Hide</button>` : `<button class="ghost small" data-task-reopen="${esc(t.id)}">Reopen</button>`) : '';
+  return `<div class="deadline-row ${t.status === 'open' ? '' : 'done'}">${dateBlock(t.deadline)}<div class="deadline-main"><h3>${esc(t.title)}</h3><div class="meta">${esc(senderName(t.source?.from))}${when ? ' · ' + esc(when) : ''} ${tag}${t.extractor === 'groq' ? ' <span class="tag info">Read by AI</span>' : ''}${t.status !== 'open' ? ` <span class="tag ok">${t.status === 'done' ? 'Done' : 'Hidden'}</span>` : ''}</div>${!(t.source?.subject || '').includes(t.title) ? `<div class="meta">Email: ${esc(t.source?.subject || '(no subject)')}</div>` : ''}</div><div class="row-actions">${actions}${t.eventId ? `<a class="ghost small link-pill" href="/source.html?id=${encodeURIComponent(t.eventId)}" target="_blank" rel="noopener">Open email</a>` : ''}</div></div>`;
+}
+function sortByDeadline(tasks) {
+  return [...tasks].sort((x, y) => (x.deadline ? Date.parse(x.deadline) : Infinity) - (y.deadline ? Date.parse(y.deadline) : Infinity));
+}
+function updateSummary(deadlines, replies) {
+  const parts = [];
+  parts.push(deadlines ? `<strong>${deadlines} deadline${deadlines === 1 ? '' : 's'}</strong> coming up` : 'No deadlines found');
+  parts.push(replies ? `<strong>${replies} repl${replies === 1 ? 'y' : 'ies'}</strong> waiting for you` : 'no replies waiting');
+  $('#summary-line').innerHTML = parts.join(' and ') + '.';
+}
+
 async function loadBrief() {
   if (state.status?.mode === 'live' && !state.status.signedIn) return showSignedOut('#brief-body');
-  const brief = await api('/api/brief');
-  $('#brief-generated').textContent = 'Generated ' + fmtTime(brief.generatedAt);
-  const taskLine = (t) => `<li><strong>${esc(t.title)}</strong><br><span class="meta">${esc(t.source?.subject || '')}${t.deadline ? ' · date found in text: ' + esc(fmtTime(t.deadline)) + ' (unconfirmed)' : ' · no date found'}</span></li>`;
+  const [brief, taskData] = await Promise.all([api('/api/brief'), api('/api/tasks').catch(() => ({ tasks: [] }))]);
+  $('#brief-generated').textContent = '';
+  const open = (taskData.tasks || []).filter((t) => t.status === 'open');
+  const dated = sortByDeadline(open.filter((t) => t.deadline));
   const pending = brief.pendingApprovals;
+  setPendingCount(pending.count);
+  updateSummary(dated.length, pending.count);
   const avail = brief.availability || { status: 'not_checked', todayBusy: [], freeToday: [] };
-  const busy = (avail.todayBusy || []).map((b) => `<span class="flag warn">busy ${esc(new Date(b.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}–${esc(new Date(b.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}</span>`).join('');
-  const free = (avail.freeToday || []).map((f) => `<span class="flag ok">free ${esc(new Date(f.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}–${esc(new Date(f.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}</span>`).join('');
-  const bg = brief.background;
+  const t = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const busy = (avail.todayBusy || []).map((x) => `<span class="tag warn">Busy ${esc(t(x.start))} to ${esc(t(x.end))}</span>`).join('');
+  const free = (avail.freeToday || []).map((x) => `<span class="slot">Free ${esc(t(x.start))} to ${esc(t(x.end))}</span>`).join('');
   const dl = brief.deadlines;
-  const datedN = dl.datedOpenCount || 0;
-  // Honest heading: only call it dates when an actual date was found in text.
-  const datesHeading = datedN ? 'Dates found in your mail' : 'Tasks from your mail';
-  const datesBody = dl.openCount
-    ? `<p>${dl.openCount} open task${dl.openCount === 1 ? '' : 's'} from synced mail${datedN ? `; ${datedN === 1 ? '1 carries' : datedN + ' carry'} a date found in text, still unconfirmed` : '; none has a date found in text'}.</p>`
-      + (dl.overdue.length ? `<p class="flag warn">Possibly past their date: ${dl.overdue.length}</p><ul class="brief-list">${dl.overdue.slice(0, 5).map(taskLine).join('')}</ul>` : '')
-      + (dl.dueSoon.length ? `<p>Next 48 hours:</p><ul class="brief-list">${dl.dueSoon.slice(0, 5).map(taskLine).join('')}</ul>` : '')
-    : '<p>No open tasks from synced mail.</p>';
-  $('#brief-body').innerHTML = `
-    <div class="card"><h3>Waiting for your review</h3>${pending.count ? `<p>${pending.count} approval card${pending.count === 1 ? '' : 's'} need${pending.count === 1 ? 's' : ''} your decision.</p><ul class="brief-list">${pending.top.map((p) => `<li><strong>${esc(p.subject)}</strong><br><span class="meta">${esc(p.from)} · ${esc(fmtTime(p.createdAt))}</span></li>`).join('')}</ul>` : '<p>Your review queue is clear.</p>'}<div class="card-actions"><button class="ghost" data-goto="approvals" type="button">Open Approvals</button></div></div>
-    <div class="card"><h3>${datesHeading}</h3>${datesBody}${dl.quarantinedCount ? `<p class="hint">${dl.quarantinedCount} message${dl.quarantinedCount === 1 ? ' was' : 's were'} held back as suspicious and never became tasks.</p>` : ''}<div class="card-actions"><button class="ghost" data-goto="tasks" type="button">Open Tasks</button></div></div>
-    <div class="card"><h3>Your day</h3>${avail.status === 'not_checked' ? `<p>Availability was not checked${avail.label ? ': ' + esc(avail.label) : '. Connect a live calendar or import one in Settings.'}</p>` : `<p class="hint">Against ${esc(avail.label || 'your calendar')}${avail.status === 'incomplete' ? ' (some calendar items could not be fully read)' : ''}.</p><div class="flags">${busy || ''}${free || ''}${!busy && !free ? '<span class="flag info">No busy blocks found today</span>' : ''}</div>`}</div>
-    <div class="card"><h3>Background</h3>${bg ? `<p>Last ${esc(bg.kind)} work: <strong>${esc(bg.status)}</strong>${bg.finishedAt ? ' · ' + esc(fmtTime(bg.finishedAt)) : ''}${bg.error ? '<br><span class="meta">' + esc(bg.error) + '</span>' : ''}</p>` : '<p>No background work has run yet.</p>'}<div class="card-actions"><button class="ghost" data-goto="activity" type="button">Open Activity</button></div></div>
-    ${brief.wellness ? `<div class="card"><h3>Room for a break</h3><p class="hint">${esc(brief.wellness.note)}</p>${brief.wellness.suggestions.length?`<ul>${brief.wellness.suggestions.map(s=>`<li>${esc(s.text)} After ${esc(fmtTime(s.after))}</li>`).join('')}</ul>`:'<p>No specific break suggestion from the checked windows.</p>'}</div>`:''}
-    ${brief.dayReview ? `<div class="card"><h3>Evening review</h3><p>Today in this workspace: <strong>${brief.dayReview.processedToday}</strong> message${brief.dayReview.processedToday === 1 ? '' : 's'} processed, <strong>${brief.dayReview.completedToday}</strong> task${brief.dayReview.completedToday === 1 ? '' : 's'} completed, <strong>${brief.dayReview.stillOpen}</strong> still open${brief.dayReview.quarantinedToday ? `, <strong>${brief.dayReview.quarantinedToday}</strong> held back as suspicious` : ''}.</p><p class="hint">${esc(brief.dayReview.note)}</p></div>` : ''}`;
+  const empty = !open.length && !pending.count;
+  $('#brief-body').innerHTML = empty
+    ? `<div class="empty"><strong>Nothing needs you right now.</strong><p>${state.status?.mode === 'demo' ? 'Load the sample inbox to see how NexusLife finds deadlines and prepares replies.' : state.status?.connection ? 'When an email asks you to do something, it shows up here with its date.' : 'Connect Gmail (read-only) in Settings so NexusLife can find deadlines in your email.'}</p></div>`
+    : `<section class="today-block"><div class="block-head"><h2 class="eyebrow-title">Coming up</h2>${open.length > dated.length ? `<button class="text-button" data-goto="tasks" type="button">All ${open.length} tasks</button>` : ''}</div>
+      ${dated.length ? `<div class="deadline-list">${dated.slice(0, 5).map((x) => deadlineRow(x)).join('')}</div>` : '<p class="hint">No dates found in your email yet.</p>'}
+      ${dl.quarantinedCount ? `<p class="hint">${dl.quarantinedCount} suspicious email${dl.quarantinedCount === 1 ? ' was' : 's were'} held back and not turned into tasks.</p>` : ''}</section>
+    <section class="today-block"><div class="block-head"><h2 class="eyebrow-title">Replies to review</h2>${pending.count ? '<button class="text-button" data-goto="approvals" type="button">Review replies</button>' : ''}</div>
+      ${pending.count ? `<div class="deadline-list">${pending.top.map((p) => `<button class="reply-row" data-goto="approvals" type="button"><span><strong>${esc(p.subject)}</strong><span class="meta">${esc(senderName(p.from))}</span></span><span aria-hidden="true">→</span></button>`).join('')}</div>` : '<p class="hint">No replies waiting.</p>'}</section>
+    <section class="today-block"><div class="block-head"><h2 class="eyebrow-title">Your day</h2></div>
+      ${avail.status === 'not_checked' ? `<p class="hint">Your calendar is not connected${avail.label ? ' (' + esc(avail.label) + ')' : ''}. You can import a calendar file in Settings.</p>` : `<div class="tags">${busy}${free}${!busy && !free ? '<span class="tag info">No busy time found today</span>' : ''}</div><p class="hint">Checked against ${esc(avail.label || 'your calendar')}${avail.status === 'incomplete' ? '. Some events could not be read fully' : ''}.</p>`}
+      ${brief.dayReview ? `<p class="hint">Today so far: ${brief.dayReview.processedToday} email${brief.dayReview.processedToday === 1 ? '' : 's'} checked, ${brief.dayReview.completedToday} task${brief.dayReview.completedToday === 1 ? '' : 's'} done, ${brief.dayReview.stillOpen} still open.</p>` : ''}</section>`;
   document.querySelectorAll('#brief-body [data-goto]').forEach((b) => b.addEventListener('click', () => {
     document.querySelector(`.tab[data-tab="${b.dataset.goto}"]`)?.click();
   }));
@@ -313,6 +368,7 @@ async function loadCycles() {
   let meta, list;
   try { [meta, list] = await Promise.all([api('/api/cycles/settings'), api('/api/notifications')]); } catch { box.innerHTML = ''; return; }
   const st = meta.settings;
+  if (!meta.available) { box.innerHTML = ''; return; }
   const items = (list.notifications || []).map((n) => {
     const c = n.payload?.content, b = c?.brief, r = c?.review;
     const lines = n.payload ? [
@@ -401,25 +457,12 @@ async function loadTasks() {
   $('#tasks-open-count').textContent = data.openCount ? data.openCount + ' open' : '';
   const list = $('#task-list');
   if (!data.tasks.length) {
-    list.innerHTML = `<div class="empty"><strong>No tasks yet.</strong><p>${demo ? 'Run the sample inbox and tasks read from the sample mail will appear here.' : 'Sync your inbox. When a synced message asks for something, it appears here for you to track.'}</p></div>`;
+    list.innerHTML = `<div class="empty"><strong>No deadlines yet.</strong><p>${demo ? 'Load the sample inbox to see deadlines found in sample email.' : 'When an email asks you to do something, it appears here with its date.'}</p></div>`;
     return;
   }
-  const actionLabel = { reply: 'reply', schedule: 'scheduling', review: 'review', other: 'follow-up', none: 'follow-up' };
-  list.innerHTML = data.tasks.map((t) => {
-    const flags = [];
-    if (t.deadline) flags.push(`<span class="flag ${Date.parse(t.deadline) < Date.now() && t.status === 'open' ? 'bad' : 'warn'}">${esc(new Date(t.deadline).toLocaleDateString())} · unconfirmed date</span>`);
-    else flags.push('<span class="flag info">no date found in text</span>');
-    flags.push(t.extractor === 'groq' ? '<span class="flag info">AI-read · Groq. Verify against the source.</span>' : '<span class="flag info">Rules-read · not AI</span>');
-    if (t.source?.demo) flags.push('<span class="flag info">sample data</span>');
-    if (t.status !== 'open') flags.push(`<span class="flag ${t.status === 'done' ? 'ok' : ''}">${esc(t.status)}</span>`);
-    return `<div class="card ${t.status === 'open' ? '' : 'done'}">
-      <div class="card-head"><span class="sender-avatar" aria-hidden="true">${esc((t.source?.from || 'N').charAt(0).toUpperCase())}</span><div><h4>${esc(t.title)}</h4>
-      <div class="meta">${esc(t.source?.from || '')}${t.source?.date ? ' · ' + esc(fmtTime(t.source.date)) : ''} · ${esc(actionLabel[t.requestedAction] || 'follow-up')}</div></div></div>
-      <div class="flags">${flags.join('')}</div>
-      <div class="source"><strong>From</strong> ${t.source?.demo ? 'sample message' : 'message'}: ${esc(t.source?.subject || '(no subject)')}</div>
-      ${demo ? '' : `<div class="card-actions">${t.status === 'open' ? `<button class="ok" data-task-done="${esc(t.id)}">Mark done</button><button class="ghost" data-task-dismiss="${esc(t.id)}">Dismiss</button>` : `<button class="ghost" data-task-reopen="${esc(t.id)}">Reopen</button>`}</div>`}
-    </div>`;
-  }).join('');
+  const open = data.tasks.filter((t) => t.status === 'open'), closed = data.tasks.filter((t) => t.status !== 'open');
+  list.innerHTML = `<div class="deadline-list">${sortByDeadline(open).map((t) => deadlineRow(t, true)).join('') || '<p class="hint">No open tasks.</p>'}</div>`
+    + (closed.length ? `<details class="why"><summary>Done and hidden (${closed.length})</summary><div class="deadline-list">${closed.map((t) => deadlineRow(t, true)).join('')}</div></details>` : '');
   const setState = async (id, taskState) => {
     try { await api('/api/tasks/' + encodeURIComponent(id) + '/state', { method: 'POST', body: JSON.stringify({ state: taskState }) }); await loadTasks(); }
     catch (err) { toast(err.message); }
@@ -599,16 +642,16 @@ document.querySelectorAll('[data-open-settings]').forEach(b => b.addEventListene
 // ---------- boot ----------
 (async () => {
   try { await loadStatus(); }
-  catch { $('#approval-list').innerHTML = '<div class="empty"><strong>Workspace temporarily unavailable.</strong><p>Refresh to retry. Theme controls still work.</p></div>'; return; }
+  catch { $('#brief-body').innerHTML = '<div class="empty"><strong>NexusLife is waking up.</strong><p>The free server sleeps when nobody uses it and takes about a minute to start. Refresh in a moment.</p></div>'; $('#summary-line').textContent = 'Starting up…'; return; }
   const params = new URLSearchParams(location.search);
   const errors = { expired: 'Sign-in expired. Please start again.', cancelled: 'Google sign-in was cancelled. No new access was granted.', session_changed: 'Your session changed. Start Gmail connection again.', account_mismatch: 'Use the same account you signed in with.', gmail_testing_only: 'Gmail connection is limited to the private trial account.', gmail_scope_missing: 'Gmail read-only permission was not granted.', refresh_missing: 'Google did not provide offline access. The existing connection has not been removed.', failed: 'Sign-in could not finish. Please try again.' };
   if (params.has('auth_error')) toast(errors[params.get('auth_error')] || errors.failed);
   else if (params.has('auth')) toast(params.get('auth') === 'gmail_connected' ? 'Gmail connected. Sending stays disabled.' : 'Signed in to your private workspace.');
   if (params.has('auth') || params.has('auth_error')) history.replaceState({}, '', '/workspace');
   if (state.status.mode === 'live' && !state.status.signedIn) { location.replace('/login' + location.search); return; }
-  if (state.status.signedIn) await loadApprovals();
+  if (state.status.signedIn) { await loadApprovals(); await loadTab(); }
   else if (state.status.mode === 'demo') {
-    try { await api('/api/demo/start', { method: 'POST', body: '{}' }); await loadStatus(); await loadApprovals(); }
+    try { await api('/api/demo/start', { method: 'POST', body: '{}' }); await loadStatus(); await loadApprovals(); await loadTab(); }
     catch { showSignedOut(); }
   } else showSignedOut();
   setInterval(() => { if (state.tab === 'approvals' && state.status?.signedIn && !document.hidden) loadApprovals().catch(() => {}); }, 20000);

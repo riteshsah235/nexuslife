@@ -19,13 +19,21 @@ These come from the built-in sample-data demo (run `npm start` with no Google cr
 
 ![NexusLife home page](docs/screenshots/home.png)
 
-A review card for a sample email: the request, the deadline found in the text (marked for review), free calendar slots and a draft you approve or reject. Nothing is sent.
+**Today:** deadlines found in your email, replies waiting for you, and free time this week. Every date is marked "check it" and links to its email.
 
-![Review card for a sample viva email](docs/screenshots/review-card.png)
+![Today view](docs/screenshots/workspace-today.png)
 
-Tasks pulled from sample mail. Each date is labelled unconfirmed and linked to its source message.
+**Replies:** what the email says, free times you could offer, and a suggested reply you can edit, approve and copy. Nothing is sent.
 
-![Tasks view with unconfirmed dates](docs/screenshots/tasks.png)
+![Suggested replies](docs/screenshots/review-card.png)
+
+**Deadlines:** everything your email asked you to do, sorted by date.
+
+![Deadlines view](docs/screenshots/tasks.png)
+
+**On a phone:** Today, Replies, Deadlines and the login page, with a bottom tab bar.
+
+![Phone screens](docs/screenshots/phone.png)
 
 ## Why you can trust it
 
