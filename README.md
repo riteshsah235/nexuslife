@@ -6,6 +6,8 @@ NexusLife reads your email, finds the requests and deadlines inside, checks them
 
 **Live app:** https://nexuslife-dg8a.onrender.com/ (free hosting, so the first load can take about a minute while the server wakes up)
 
+**Source:** this repository is public so the code can be read. It is not open source: no license to copy or reuse it has been granted (see [License](#status)).
+
 ## How it works
 
 1. **Sign in** with Google or email and password, then optionally connect Gmail (read-only).
